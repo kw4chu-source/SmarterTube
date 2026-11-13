@@ -71,3 +71,9 @@ tmp/
 fabric.properties
 *BAK.java
 hs_err_pid*.log
+
+# MOD: local signing key
+/keystore/
+keystore.properties
+*.log
+shot*.png
