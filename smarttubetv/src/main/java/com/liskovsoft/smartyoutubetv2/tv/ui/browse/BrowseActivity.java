@@ -5,6 +5,7 @@ import android.os.Bundle;
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
 import com.liskovsoft.smartyoutubetv2.common.prefs.MainUIData;
 import com.liskovsoft.smartyoutubetv2.tv.R;
+import com.liskovsoft.smartyoutubetv2.tv.mod.wallpaper.WallpaperController;
 import com.liskovsoft.smartyoutubetv2.tv.ui.common.LeanbackActivity;
 
 public class BrowseActivity extends LeanbackActivity {
@@ -15,6 +16,7 @@ public class BrowseActivity extends LeanbackActivity {
         super.onCreate(savedInstanceState);
         try {
             setContentView(R.layout.fragment_main);
+            WallpaperController.attach(this); // MOD: video wallpaper under the browse ui
         } catch (NoClassDefFoundError e) {
             // Failed resolution of: Landroidx/lifecycle/ViewTreeLifecycleOwner;
             MessageHelpers.showMessage(this, e.getMessage());
