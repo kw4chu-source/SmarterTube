@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.misc;
 
+import com.liskovsoft.smartyoutubetv2.common.app.presenters.settings.ModSettingsPresenter;
 import android.content.Context;
 import com.liskovsoft.sharedutils.helpers.Helpers;
 import com.liskovsoft.smartyoutubetv2.common.R;
@@ -67,6 +68,10 @@ public class AppDataSourceManager {
                 context.getString(R.string.dearrow_provider), () -> DeArrowSettingsPresenter.instance(context).show(), R.drawable.settings_dearrow));
         settingItems.add(new SettingsItem(
                 context.getString(R.string.app_backup_restore), () -> BackupSettingsPresenter.instance(context).show(), R.drawable.settings_backup));
+
+        // MOD: video wallpaper and the glass look
+        settingItems.add(new SettingsItem(
+                context.getString(R.string.mod_settings_title), () -> ModSettingsPresenter.instance(context).show(), R.drawable.settings_main_ui));
 
         if (Helpers.equalsAny(context.getPackageName(), Utils.KNOWN_PACKAGES)) {
             settingItems.add(new SettingsItem(
