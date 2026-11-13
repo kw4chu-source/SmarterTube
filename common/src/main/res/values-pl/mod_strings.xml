@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MOD: strings of the ui mod -->
+<resources>
+    <string name="mod_settings_title">Wygląd (mod)</string>
+    <string name="mod_wallpaper_enabled">Tapeta wideo</string>
+    <string name="mod_wallpaper_file">Tapeta: wybierz plik wideo</string>
+    <string name="mod_wallpaper_default">Domyślna (wallpaper.mp4 w katalogu aplikacji)</string>
+    <string name="mod_wallpaper_url">Tapeta: adres URL wideo</string>
+    <string name="mod_wallpaper_grant_access">Zezwól na dostęp do filmów, a potem otwórz tę opcję ponownie</string>
+    <string name="mod_wallpaper_dim">Przyciemnienie tapety</string>
+    <string name="mod_glass_enabled">Szklane kafelki (po restarcie)</string>
+    <string name="mod_real_blur_enabled">Prawdziwe rozmycie (po restarcie)</string>
+</resources>
