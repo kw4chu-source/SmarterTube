@@ -4,13 +4,18 @@ import android.app.Activity;
 import android.app.Application.ActivityLifecycleCallbacks;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.Matrix;
 import android.net.Uri;
+import android.os.Build.VERSION;
 import android.os.Bundle;
-import android.view.TextureView;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewGroup.LayoutParams;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.ImageView.ScaleType;
@@ -28,17 +33,20 @@ import com.google.android.exoplayer2.upstream.DefaultDataSourceFactory;
 import com.google.android.exoplayer2.video.VideoListener;
 import com.liskovsoft.sharedutils.mylogger.Log;
 import com.liskovsoft.smartyoutubetv2.common.mod.ModPrefs;
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassBackdrop;
 
 import java.io.File;
 
 /**
  * MOD: looping, muted video that plays under the whole browse UI.<br/>
- * The video layer is inserted as the first child of the activity content, so it sits above the window
- * background (Leanback's BackgroundManager) and below every fragment.<br/>
+ * The video goes to a SurfaceView, i.e. to its own hardware layer behind the app window. The ui isn't redrawn
+ * for every video frame (as it would be with a TextureView), which matters a lot on tv box gpus.<br/>
+ * The view is inserted as the first child of the activity content, so every fragment is drawn over it.<br/>
  * The decoder is fully released when the activity stops (video playback, screensaver, app in background).
  * The last frame is kept as a bitmap and shown until the first new frame arrives, so there's no black flash.
  */
-public class WallpaperController implements ActivityLifecycleCallbacks, VideoListener, Player.EventListener {
+public class WallpaperController implements ActivityLifecycleCallbacks, VideoListener, Player.EventListener,
+        ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnGlobalFocusChangeListener {
     private static final String TAG = WallpaperController.class.getSimpleName();
     /**
      * Used when the user hasn't picked anything: {@code <external files dir>/wallpaper.mp4}
@@ -50,30 +58,18 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     // Survives activity recreation. One screen-sized frame at half resolution (~2 MB).
     private static Bitmap sLastFrame;
     private static String sLastFrameUri;
-    private static float sLastFrameScaleX = 1;
-    private static float sLastFrameScaleY = 1;
     private final Activity mActivity;
     private final ModPrefs mPrefs;
-    private final Matrix mTransform = new Matrix();
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
     private FrameLayout mContainer;
-    private TextureView mTextureView;
+    private SurfaceView mSurfaceView;
     private ImageView mLastFrameView;
     private View mDimView;
     private SimpleExoPlayer mPlayer;
     private Uri mCurrentUri;
     private int mVideoWidth;
     private int mVideoHeight;
-    private float mVideoScaleX = 1;
-    private float mVideoScaleY = 1;
     private boolean mIsFirstFrameRendered;
-    private Listener mListener;
-
-    public interface Listener {
-        /**
-         * The wallpaper started or stopped producing frames
-         */
-        void onWallpaperStateChanged(boolean isPlaying);
-    }
 
     private WallpaperController(Activity activity) {
         mActivity = activity;
@@ -89,38 +85,14 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         return controller;
     }
 
-    public void setListener(Listener listener) {
-        mListener = listener;
-    }
-
-    @Nullable
-    public TextureView getTextureView() {
-        return mTextureView;
-    }
-
     public boolean isPlaying() {
         return mPlayer != null && mIsFirstFrameRendered;
-    }
-
-    /**
-     * Extra scale that is applied to the video to fill the screen with cropping (1 = no cropping on this axis)
-     */
-    public float getVideoScaleX() {
-        return mVideoScaleX;
-    }
-
-    public float getVideoScaleY() {
-        return mVideoScaleY;
     }
 
     /**
      * Re-reads the settings. Call after the user changed something.
      */
     public void applySettings() {
-        if (mContainer == null) {
-            return;
-        }
-
         releasePlayer();
         start();
     }
@@ -134,6 +106,11 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         }
 
         createViewsIfNeeded();
+
+        if (mContainer == null) {
+            return;
+        }
+
         updateDim();
 
         if (mPlayer != null && uri.equals(mCurrentUri)) {
@@ -147,8 +124,6 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
         if (sLastFrame != null && uri.toString().equals(sLastFrameUri)) {
             mLastFrameView.setImageBitmap(sLastFrame);
-            mLastFrameView.setScaleX(sLastFrameScaleX); // same crop as the video had
-            mLastFrameView.setScaleY(sLastFrameScaleY);
             mLastFrameView.setVisibility(View.VISIBLE);
         } else {
             mLastFrameView.setVisibility(View.GONE);
@@ -160,7 +135,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
             mPlayer.setRepeatMode(Player.REPEAT_MODE_ONE);
             mPlayer.addVideoListener(this);
             mPlayer.addListener(this);
-            mPlayer.setVideoTextureView(mTextureView);
+            mPlayer.setVideoSurfaceView(mSurfaceView);
 
             MediaSource source = new ProgressiveMediaSource.Factory(new DefaultDataSourceFactory(mActivity, USER_AGENT))
                     .createMediaSource(uri);
@@ -177,18 +152,37 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
             return;
         }
 
-        boolean wasPlaying = isPlaying();
-
         mPlayer.removeVideoListener(this);
         mPlayer.removeListener(this);
-        mPlayer.clearVideoTextureView(mTextureView);
+        mPlayer.clearVideoSurfaceView(mSurfaceView);
         mPlayer.release(); // frees the decoder
         mPlayer = null;
         mCurrentUri = null;
         mIsFirstFrameRendered = false;
 
-        if (wasPlaying && mListener != null) {
-            mListener.onWallpaperStateChanged(false);
+        GlassBackdrop.instance().setSource(null); // the last blurred frame stays
+    }
+
+    /**
+     * Stores the current frame. It's shown on the next start until the player renders something.
+     */
+    private void captureLastFrame() {
+        if (VERSION.SDK_INT < 24 || !isPlaying() || mSurfaceView == null || !mSurfaceView.getHolder().getSurface().isValid()) {
+            return;
+        }
+
+        try {
+            final Bitmap frame = Bitmap.createBitmap(LAST_FRAME_WIDTH, LAST_FRAME_HEIGHT, Bitmap.Config.ARGB_8888);
+            final String uri = mCurrentUri.toString();
+
+            PixelCopy.request(mSurfaceView, frame, result -> {
+                if (result == PixelCopy.SUCCESS) {
+                    sLastFrame = frame;
+                    sLastFrameUri = uri;
+                }
+            }, mHandler);
+        } catch (Exception | OutOfMemoryError e) {
+            Log.e(TAG, "Can't capture the last frame: %s", e.getMessage());
         }
     }
 
@@ -218,33 +212,50 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
         mContainer = new FrameLayout(mActivity);
         mContainer.setFocusable(false);
-        mContainer.setBackgroundColor(Color.BLACK); // hide the window background while the video is loading
 
-        mTextureView = new TextureView(mActivity);
-        mTextureView.setOpaque(true);
-        mTextureView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateTransform());
-        mContainer.addView(mTextureView, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        mSurfaceView = new SurfaceView(mActivity);
+        mSurfaceView.setFocusable(false);
+        mContainer.addView(mSurfaceView, createFillParams());
 
         mLastFrameView = new ImageView(mActivity);
-        mLastFrameView.setScaleType(ScaleType.FIT_XY); // the frame is captured from the full screen texture
+        mLastFrameView.setScaleType(ScaleType.FIT_XY); // the frame is a copy of the whole surface
         mLastFrameView.setVisibility(View.GONE);
-        mContainer.addView(mLastFrameView, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        mContainer.addView(mLastFrameView, createFillParams());
 
         mDimView = new View(mActivity);
-        mContainer.addView(mDimView, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        mContainer.addView(mDimView, createFillParams());
 
         content.addView(mContainer, 0, new ViewGroup.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        ViewTreeObserver observer = mContainer.getViewTreeObserver();
+        observer.addOnScrollChangedListener(this);
+        observer.addOnGlobalFocusChangeListener(this);
+        mContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateVideoLayout());
+    }
+
+    private static FrameLayout.LayoutParams createFillParams() {
+        return new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER);
     }
 
     private void removeViews() {
         releasePlayer();
+        GlassBackdrop.instance().release();
 
-        if (mContainer != null && mContainer.getParent() instanceof ViewGroup) {
-            ((ViewGroup) mContainer.getParent()).removeView(mContainer);
+        if (mContainer != null) {
+            ViewTreeObserver observer = mContainer.getViewTreeObserver();
+
+            if (observer.isAlive()) {
+                observer.removeOnScrollChangedListener(this);
+                observer.removeOnGlobalFocusChangeListener(this);
+            }
+
+            if (mContainer.getParent() instanceof ViewGroup) {
+                ((ViewGroup) mContainer.getParent()).removeView(mContainer);
+            }
         }
 
         mContainer = null;
-        mTextureView = null;
+        mSurfaceView = null;
         mLastFrameView = null;
         mDimView = null;
     }
@@ -257,27 +268,42 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     }
 
     /**
-     * Same as RESIZE_MODE_ZOOM: fill the view, keep the aspect ratio, crop the rest.
+     * Same as RESIZE_MODE_ZOOM: fill the screen, keep the aspect ratio, crop the rest.<br/>
+     * A SurfaceView has no transform, so the view itself is made bigger than its parent and centered.
      */
-    private void updateTransform() {
-        if (mTextureView == null) {
+    private void updateVideoLayout() {
+        if (mContainer == null || mSurfaceView == null) {
             return;
         }
 
-        int viewWidth = mTextureView.getWidth();
-        int viewHeight = mTextureView.getHeight();
+        int width = mContainer.getWidth();
+        int height = mContainer.getHeight();
 
-        if (viewWidth == 0 || viewHeight == 0 || mVideoWidth == 0 || mVideoHeight == 0) {
+        if (width == 0 || height == 0 || mVideoWidth == 0 || mVideoHeight == 0) {
             return;
         }
 
-        // TextureView stretches the video to the view bounds by default
-        float scale = Math.max((float) viewWidth / mVideoWidth, (float) viewHeight / mVideoHeight);
-        mVideoScaleX = scale * mVideoWidth / viewWidth;
-        mVideoScaleY = scale * mVideoHeight / viewHeight;
+        float scale = Math.max((float) width / mVideoWidth, (float) height / mVideoHeight);
+        final int targetWidth = Math.round(mVideoWidth * scale);
+        final int targetHeight = Math.round(mVideoHeight * scale);
 
-        mTransform.setScale(mVideoScaleX, mVideoScaleY, viewWidth / 2f, viewHeight / 2f);
-        mTextureView.setTransform(mTransform);
+        // Not allowed to request a layout from inside a layout pass
+        mHandler.post(() -> {
+            if (mSurfaceView != null) {
+                setSize(mSurfaceView, targetWidth, targetHeight);
+                setSize(mLastFrameView, targetWidth, targetHeight);
+            }
+        });
+    }
+
+    private static void setSize(View view, int width, int height) {
+        LayoutParams params = view.getLayoutParams();
+
+        if (params.width != width || params.height != height) {
+            params.width = width;
+            params.height = height;
+            view.setLayoutParams(params);
+        }
     }
 
     // VideoListener
@@ -286,7 +312,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     public void onVideoSizeChanged(int width, int height, int unappliedRotationDegrees, float pixelWidthHeightRatio) {
         mVideoWidth = Math.round(width * pixelWidthHeightRatio);
         mVideoHeight = height;
-        updateTransform();
+        updateVideoLayout();
     }
 
     @Override
@@ -297,9 +323,8 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
             mLastFrameView.setVisibility(View.GONE);
         }
 
-        if (mListener != null) {
-            mListener.onWallpaperStateChanged(true);
-        }
+        // Feed the glass panels
+        GlassBackdrop.instance().setSource(mSurfaceView);
     }
 
     // Player.EventListener
@@ -309,6 +334,18 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         Log.e(TAG, "Wallpaper playback error: %s", error.getMessage());
         // Don't retry in a loop. The last frame (if any) stays on the screen.
         releasePlayer();
+    }
+
+    // ViewTreeObserver: the glass panels have to follow their views
+
+    @Override
+    public void onScrollChanged() {
+        GlassBackdrop.instance().notifyInteraction();
+    }
+
+    @Override
+    public void onGlobalFocusChanged(View oldFocus, View newFocus) {
+        GlassBackdrop.instance().notifyInteraction();
     }
 
     // ActivityLifecycleCallbacks
@@ -323,7 +360,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     @Override
     public void onActivityPaused(@NonNull Activity activity) {
         if (activity == mActivity) {
-            // Capture while the texture is still alive. The activity might not be stopped at all (e.g. translucent dialog on top).
+            // Capture while the surface is still alive. The activity might not be stopped at all (e.g. translucent dialog on top).
             captureLastFrame();
         }
     }
@@ -339,7 +376,6 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     public void onActivityDestroyed(@NonNull Activity activity) {
         if (activity == mActivity) {
             removeViews();
-            mListener = null;
             activity.getApplication().unregisterActivityLifecycleCallbacks(this);
         }
     }
@@ -357,28 +393,5 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     @Override
     public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) {
         // NOP
-    }
-
-    /**
-     * Stores the current frame. It's shown on the next start until the player renders something.<br/>
-     * NOTE: {@link TextureView#getBitmap} ignores the view transform, so the frame is uncropped.
-     */
-    private void captureLastFrame() {
-        if (!isPlaying() || mTextureView == null || !mTextureView.isAvailable()) {
-            return;
-        }
-
-        try {
-            if (sLastFrame == null) {
-                sLastFrame = Bitmap.createBitmap(LAST_FRAME_WIDTH, LAST_FRAME_HEIGHT, Bitmap.Config.ARGB_8888);
-            }
-
-            mTextureView.getBitmap(sLastFrame);
-            sLastFrameUri = mCurrentUri.toString();
-            sLastFrameScaleX = mVideoScaleX;
-            sLastFrameScaleY = mVideoScaleY;
-        } catch (Exception | OutOfMemoryError e) {
-            Log.e(TAG, "Can't capture the last frame: %s", e.getMessage());
-        }
     }
 }
