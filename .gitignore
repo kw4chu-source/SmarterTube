@@ -77,3 +77,4 @@ hs_err_pid*.log
 keystore.properties
 *.log
 shot*.png
+/wallpaper_test/
