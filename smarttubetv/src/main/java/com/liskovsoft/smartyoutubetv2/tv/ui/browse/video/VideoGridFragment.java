@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.browse.video;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.os.Bundle;
 import android.widget.Toast;
 import androidx.annotation.Nullable;
@@ -90,6 +91,7 @@ public class VideoGridFragment extends GridFragment implements VideoSection {
 
     private void setupAdapter() {
         VerticalGridPresenter presenter = new CustomVerticalGridPresenter();
+        GlassStyle.styleGrid(getContext(), presenter); // MOD: glass look
         presenter.setNumberOfColumns(
                 GridFragmentHelper.getMaxColsNum(getContext(), isShorts() ? R.dimen.shorts_card_width : R.dimen.card_width, mVideoGridScale)
         );
