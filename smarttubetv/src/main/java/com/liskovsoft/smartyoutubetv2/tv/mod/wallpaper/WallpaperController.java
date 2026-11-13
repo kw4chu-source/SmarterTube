@@ -387,7 +387,10 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
     @Override
     public void onActivityResumed(@NonNull Activity activity) {
-        // NOP
+        if (activity == mActivity) {
+            // Back from the settings dialog (the activity wasn't stopped): pick up a new file, dim etc.
+            start();
+        }
     }
 
     @Override
