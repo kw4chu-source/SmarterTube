@@ -177,6 +177,13 @@ android {
                 abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86'
             }
         }
+        // MOD: separate app that installs next to the official builds
+        stkamilmod {
+            applicationId "app.smarttube.kamilmod"
+            targetSdkVersion project.properties.compileSdkVersion
+            // Submodules (MediaServiceCore, SharedModules) don't know this flavor
+            matchingFallbacks = ['stbeta']
+        }
     }
 }
 
