@@ -51,6 +51,11 @@ public class AppUpdatePresenter extends BasePresenter<Void> implements AppUpdate
     public void start(boolean forceCheck) {
         mIsForceCheck = forceCheck;
 
+        // MOD: a flavor without update urls (e.g. stkamilmod) must never offer the official apk
+        if (mUpdateManifestUrls == null || mUpdateManifestUrls.length == 0) {
+            return;
+        }
+
         if (forceCheck) {
             LoadingManager.showLoading(getContext(), true);
             mUpdateChecker.forceCheckForUpdates(mUpdateManifestUrls);
