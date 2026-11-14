@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.os.Bundle;
 
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -13,6 +14,7 @@ public class BrowseActivity extends LeanbackActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        GlassStyle.invalidateSettings(); // MOD: pick up changed settings
         super.onCreate(savedInstanceState);
         try {
             setContentView(R.layout.fragment_main);
