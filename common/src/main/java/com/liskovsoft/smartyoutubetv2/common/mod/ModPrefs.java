@@ -15,8 +15,9 @@ public class ModPrefs {
     private static final String GLASS_ENABLED = "glass_enabled";
     private static final String REAL_BLUR_ENABLED = "real_blur_enabled";
     private static final String ACCENT_COLOR = "accent_color";
+    private static final String THUMB_MEMORY_CACHE_ENABLED = "thumb_memory_cache_enabled";
     private static final String LAUNCHER_INTEGRATION_ENABLED = "launcher_integration_enabled";
-    public static final int DEFAULT_ACCENT_COLOR = 0xFFFF5A5F;
+    public static final int DEFAULT_ACCENT_COLOR = 0xFFB45CFF; // purple
     public static final int MAX_DIM_PERCENT = 90;
     private static ModPrefs sInstance;
     private final SharedPreferences mPrefs;
@@ -82,6 +83,13 @@ public class ModPrefs {
 
     public void setAccentColor(int color) {
         mPrefs.edit().putInt(ACCENT_COLOR, color).apply();
+    }
+
+    /**
+     * Keep decoded thumbnails in memory. Upstream skips the memory cache to restart animated thumbnails.
+     */
+    public boolean isThumbMemoryCacheEnabled() {
+        return mPrefs.getBoolean(THUMB_MEMORY_CACHE_ENABLED, true);
     }
 
     public boolean isLauncherIntegrationEnabled() {
