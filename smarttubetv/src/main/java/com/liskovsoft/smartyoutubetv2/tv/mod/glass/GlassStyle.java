@@ -1,5 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.tv.mod.glass;
 
+import android.os.Build.VERSION;
+import android.graphics.drawable.ColorDrawable;
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -30,6 +33,7 @@ public final class GlassStyle {
     private static final float EDGE_WIDTH_DP = 1.5f;
     private static final float FOCUS_FRAME_WIDTH_DP = 3;
     private static final float SIDEBAR_RADIUS_DP = 20;
+    private static final int DIALOG_EXTRA_TINT = 0x73000000; // black 45%
     // Cached values of the settings. Reading SharedPreferences for every card is a waste.
     private static Boolean sIsEnabled;
     private static int sAccentColor;
@@ -192,6 +196,59 @@ public final class GlassStyle {
         }
 
         return true;
+    }
+
+    /**
+     * Glass instead of the solid panel of the settings dialog (the pane on the right).
+     *
+     * @param fragmentView root view of one screen of the dialog
+     */
+    public static void styleDialog(Activity activity, View fragmentView) {
+        if (activity == null || fragmentView == null || !isEnabled(activity)) {
+            return;
+        }
+
+        View main = fragmentView.findViewById(R.id.main_frame);
+
+        if (main == null || main.getBackground() instanceof GlassDrawable) {
+            return;
+        }
+
+        Drawable current = main.getBackground();
+
+        if (current instanceof ColorDrawable && Color.alpha(((ColorDrawable) current).getColor()) == 0) {
+            return; // upstream "transparent dialog" mode (overlays in the player), leave it alone
+        }
+
+        float radius = dp(activity, SIDEBAR_RADIUS_DP);
+        float edge = dp(activity, EDGE_WIDTH_DP);
+        // Rounded on the side of the content
+        GlassDrawable glass = new GlassDrawable(main, radius, 0, 0, radius, edge);
+        glass.setEdge((sAccentColor & 0x00FFFFFF) | (EDGE_ALPHA << 24), edge);
+        glass.setExtraColor(DIALOG_EXTRA_TINT); // long lists of text must stay readable
+        glass.setBlurEnabled(sIsRealBlurEnabled);
+        main.setBackground(glass);
+
+        View title = fragmentView.findViewById(R.id.decor_title_container);
+
+        if (title != null) {
+            title.setBackgroundColor(Color.TRANSPARENT);
+
+            if (VERSION.SDK_INT >= 21) {
+                title.setElevation(0); // its shadow would be visible through the glass
+            }
+        }
+
+        // The pane that hosts the screens: no solid color and no shadow of its own
+        View pane = activity.findViewById(R.id.settings_preference_fragment_container);
+
+        if (pane != null) {
+            pane.setBackground(null);
+
+            if (VERSION.SDK_INT >= 21) {
+                pane.setOutlineProvider(null);
+            }
+        }
     }
 
     public static void styleGrid(Context context, VerticalGridPresenter presenter) {

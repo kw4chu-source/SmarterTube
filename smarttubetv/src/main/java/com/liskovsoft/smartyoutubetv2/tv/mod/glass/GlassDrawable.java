@@ -134,6 +134,7 @@ public class GlassDrawable extends Drawable implements View.OnAttachStateChangeL
     @Override
     public void draw(@NonNull Canvas canvas) {
         Bitmap blurred = mIsBlurEnabled ? mBackdrop.getBitmap() : null;
+        boolean isFilled = false;
 
         if (blurred != null) {
             if (mShaderBitmap != blurred) {
@@ -154,10 +155,13 @@ public class GlassDrawable extends Drawable implements View.OnAttachStateChangeL
                 mShaderMatrix.postConcat(mScreenToHost);
                 mShader.setLocalMatrix(mShaderMatrix);
                 fill(canvas, mBlurPaint);
+                isFilled = true; // the tint is baked into the backdrop
             }
         }
 
-        fill(canvas, mTintPaint);
+        if (!isFilled) {
+            fill(canvas, mTintPaint);
+        }
 
         if (mExtraColor != 0) {
             int tint = mTintPaint.getColor();
