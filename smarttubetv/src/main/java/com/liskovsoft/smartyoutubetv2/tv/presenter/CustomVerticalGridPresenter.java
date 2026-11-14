@@ -34,6 +34,11 @@ public class CustomVerticalGridPresenter extends VerticalGridPresenter {
 
         ViewHolder viewHolder = super.createGridViewHolder(parent);
 
+        // MOD: keep two scrolled-off rows bound, so going back up doesn't rebind and reload them
+        if (viewHolder.getGridView() != null) {
+            viewHolder.getGridView().setItemViewCacheSize(16);
+        }
+
         // Not working!!!
         // Tweaking grid to fix broken UI layout on some devices like Shield
         //if (viewHolder.getGridView() != null) {

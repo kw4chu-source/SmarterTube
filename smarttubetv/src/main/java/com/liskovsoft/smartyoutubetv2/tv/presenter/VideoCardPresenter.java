@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.presenter;
 
+import com.liskovsoft.smartyoutubetv2.common.mod.ModPrefs;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -163,6 +164,8 @@ public class VideoCardPresenter extends LongClickPresenter {
                 .load(ClickbaitRemover.updateThumbnail(video, mThumbQuality))
                 //.placeholder(mDefaultCardImage)
                 .apply(ViewUtil.glideOptions())
+                // MOD: keep decoded thumbnails in memory, scrolling back and switching sections don't decode again
+                .skipMemoryCache(!ModPrefs.instance(context).isThumbMemoryCacheEnabled())
                 // improve image compression on low end devices
                 .override(mWidth, mHeight)
                 // com.liskovsoft.smartyoutubetv2.tv.util.CacheGlideModule
