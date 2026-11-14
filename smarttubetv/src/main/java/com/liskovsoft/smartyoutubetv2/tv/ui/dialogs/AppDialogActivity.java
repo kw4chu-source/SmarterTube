@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.dialogs;
 
+import android.view.View;
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.os.Build.VERSION;
@@ -28,6 +30,17 @@ public class AppDialogActivity extends MotherActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // MOD: glass settings panel. Every screen of the dialog is a (nested) fragment.
+        if (VERSION.SDK_INT >= 26) {
+            getFragmentManager().registerFragmentLifecycleCallbacks(new android.app.FragmentManager.FragmentLifecycleCallbacks() {
+                @Override
+                public void onFragmentViewCreated(android.app.FragmentManager fm, android.app.Fragment f, View v, Bundle state) {
+                    GlassStyle.styleDialog(AppDialogActivity.this, v);
+                }
+            }, true);
+        }
+
         setContentView(R.layout.fragment_app_settings);
         // Can't use getSupportFragmentManager because AppDialogFragment isn't subclass of androidx fragment
         mFragment = (AppDialogFragment) getFragmentManager().findFragmentById(R.id.app_settings_fragment);
