@@ -4,5 +4,6 @@
     <!-- MOD: lets the user pick a video wallpaper from the media index (Android 13+).
          Older versions use READ_EXTERNAL_STORAGE that is already declared. -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
 </manifest>
