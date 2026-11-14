@@ -115,8 +115,17 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
         updateDim();
 
+        // This screen is on top now: its panels are fed by this wallpaper
+        GlassBackdrop.instance().activate(this);
+
         if (uri.equals(mCurrentUri) && (mPlayer != null || mImageTarget != null)) {
-            return; // already showing it
+            // already showing it
+            if (isPlaying()) {
+                GlassBackdrop.instance().setSource(this, mSurfaceView);
+            } else {
+                updateStaticBackdrop();
+            }
+            return;
         }
 
         releasePlayer();
@@ -222,7 +231,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
     private void updateStaticBackdrop() {
         if (mImage != null && mImageView != null) {
-            GlassBackdrop.instance().setStaticImage(mImage, mImageView);
+            GlassBackdrop.instance().setStaticImage(this, mImage, mImageView);
         }
     }
 
@@ -253,7 +262,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         mCurrentUri = null;
         mIsFirstFrameRendered = false;
 
-        GlassBackdrop.instance().setSource(null); // the last blurred frame stays
+        GlassBackdrop.instance().setSource(this, null); // the last blurred frame stays
     }
 
     /**
@@ -357,7 +366,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         releasePlayer();
         clearImage();
         mCurrentUri = null;
-        GlassBackdrop.instance().release();
+        GlassBackdrop.instance().release(this);
 
         if (mContainer != null) {
             ViewTreeObserver observer = mContainer.getViewTreeObserver();
@@ -442,7 +451,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         }
 
         // Feed the glass panels
-        GlassBackdrop.instance().setSource(mSurfaceView);
+        GlassBackdrop.instance().setSource(this, mSurfaceView);
     }
 
     // Player.EventListener
@@ -495,6 +504,8 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     public void onActivityStopped(@NonNull Activity activity) {
         if (activity == mActivity) {
             releasePlayer(); // a still picture stays as is, it costs nothing
+            // Nothing behind the panels anymore, unless another screen with a wallpaper has taken over
+            GlassBackdrop.instance().deactivate(this);
         }
     }
 
