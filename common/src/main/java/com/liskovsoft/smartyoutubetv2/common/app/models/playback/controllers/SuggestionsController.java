@@ -46,6 +46,8 @@ public class SuggestionsController extends BasePlayerController {
     private Video mNextSectionVideo;
     private int mFocusCount;
     private int mNextRetryCount;
+    private static final int SHORTS_PRELOAD_THRESHOLD = 4; // MOD
+    private boolean mIsShortsLoading; // MOD
     private List<ChapterItem> mChapters;
     private final Runnable mChapterHandler = this::startChapterNotificationServiceIfNeededInt;
     private static final int MAX_PLAYLIST_CONTINUATIONS = 20;
@@ -761,6 +763,12 @@ public class SuggestionsController extends BasePlayerController {
                 mNextRetryCount = 0;
                 mNextSectionVideo = current;
                 getPlayer().setNextTitle(mNextSectionVideo);
+
+                // MOD: endless shorts. Fetch the next batch before the loaded one runs out.
+                if (video.isShorts && videos.size() - videos.indexOf(current) <= SHORTS_PRELOAD_THRESHOLD) {
+                    loadMoreShorts(group, null);
+                }
+
                 return;
             }
 
@@ -769,11 +777,89 @@ public class SuggestionsController extends BasePlayerController {
             }
         }
 
+        // MOD: endless shorts. The loaded batch is over: get more and look for the next one again.
+        if (found && video.isShorts) {
+            loadMoreShorts(group, () -> findNextSectionVideoIfNeeded(video));
+            return;
+        }
+
         if (mNextRetryCount > 0) {
             mNextRetryCount = 0;
         } else {
             continueGroup(group, continuation -> findNextSectionVideoIfNeeded(video), getPlayer().isSuggestionsShown());
             mNextRetryCount++;
+        }
+    }
+
+    /**
+     * MOD: endless shorts.<br/>
+     * Appends more shorts to the row that is being played. First the row's own continuation is used.
+     * A row like "Shorts" on Home has none (or it ends quickly), then a fresh page of the Shorts feed
+     * is appended and its continuation takes over, so there's always something next.
+     *
+     * @param onLoaded called only if new videos have been added
+     */
+    private void loadMoreShorts(VideoGroup group, Runnable onLoaded) {
+        loadMoreShorts(group, onLoaded, group.getNextPageKey() != null);
+    }
+
+    private void loadMoreShorts(VideoGroup group, Runnable onLoaded, boolean useContinuation) {
+        if (mIsShortsLoading || getPlayer() == null || group == null) {
+            return;
+        }
+
+        mIsShortsLoading = true;
+
+        Observable<MediaGroup> source = useContinuation ?
+                mContentService.continueGroupObserve(group.getMediaGroup()) : mContentService.getShortsObserve();
+
+        final int[] added = {0};
+
+        Disposable action = source
+                .doFinally(() -> mIsShortsLoading = false) // also when the request is cancelled by the next video
+                .subscribe(
+                        mediaGroup -> {
+                            if (getPlayer() == null) {
+                                return;
+                            }
+
+                            int sizeBefore = group.getSize();
+                            // Appends the new videos (duplicates are skipped) and switches the row to the new continuation
+                            VideoGroup updated = VideoGroup.from(group, mediaGroup);
+                            added[0] += group.getSize() - sizeBefore;
+
+                            if (added[0] > 0) {
+                                getPlayer().updateSuggestions(updated);
+                                mBrowseProcessor.process(updated);
+                            }
+
+                            Log.d(TAG, "loadMoreShorts: added %s, total %s", added[0], group.getSize());
+                        },
+                        error -> {
+                            Log.e(TAG, "loadMoreShorts error: %s", error.getMessage());
+                            retryShortsFromFeed(group, onLoaded, useContinuation);
+                        },
+                        () -> {
+                            if (added[0] > 0) {
+                                if (onLoaded != null) {
+                                    onLoaded.run();
+                                }
+                            } else {
+                                retryShortsFromFeed(group, onLoaded, useContinuation);
+                            }
+                        }
+                );
+
+        mActions.add(action);
+    }
+
+    /**
+     * The continuation of the row gave nothing: fall back to the Shorts feed (once)
+     */
+    private void retryShortsFromFeed(VideoGroup group, Runnable onLoaded, boolean wasContinuation) {
+        if (wasContinuation) {
+            mIsShortsLoading = false;
+            loadMoreShorts(group, onLoaded, false);
         }
     }
 
