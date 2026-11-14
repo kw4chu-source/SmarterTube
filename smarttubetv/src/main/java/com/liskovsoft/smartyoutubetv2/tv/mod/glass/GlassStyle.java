@@ -29,6 +29,7 @@ public final class GlassStyle {
     private static final int EDGE_ALPHA = 0xB3; // the accent color at 70% around every card
     private static final float EDGE_WIDTH_DP = 1.5f;
     private static final float FOCUS_FRAME_WIDTH_DP = 3;
+    private static final float SIDEBAR_RADIUS_DP = 20;
     // Cached values of the settings. Reading SharedPreferences for every card is a waste.
     private static Boolean sIsEnabled;
     private static int sAccentColor;
@@ -46,6 +47,11 @@ public final class GlassStyle {
         }
 
         return sIsEnabled;
+    }
+
+    public static int getAccentColor(Context context) {
+        isEnabled(context); // fills the cache
+        return sAccentColor;
     }
 
     /**
@@ -148,6 +154,44 @@ public final class GlassStyle {
                 return holder;
             }
         });
+    }
+
+    /**
+     * Glass instead of the solid brand color behind the side menu. Only the background changes:
+     * position, items, focus handling and the collapse animation stay as they are.
+     *
+     * @return false if the menu isn't created yet
+     */
+    public static boolean styleSidebar(View root) {
+        if (root == null || !isEnabled(root.getContext())) {
+            return true;
+        }
+
+        View list = root.findViewById(androidx.leanback.R.id.browse_headers);
+
+        if (list == null) {
+            return false;
+        }
+
+        if (!(list.getBackground() instanceof GlassDrawable)) {
+            Context context = root.getContext();
+            float radius = dp(context, SIDEBAR_RADIUS_DP);
+            float edge = dp(context, EDGE_WIDTH_DP);
+            // Rounded on the side of the content
+            GlassDrawable glass = new GlassDrawable(list, 0, radius, radius, 0, edge);
+            glass.setEdge((sAccentColor & 0x00FFFFFF) | (EDGE_ALPHA << 24), edge);
+            glass.setBlurEnabled(sIsRealBlurEnabled);
+            list.setBackground(glass);
+        }
+
+        // The gradient that fades the menu into the brand color
+        View fade = root.findViewById(androidx.leanback.R.id.fade_out_edge);
+
+        if (fade != null) {
+            fade.setVisibility(View.GONE);
+        }
+
+        return true;
     }
 
     public static void styleGrid(Context context, VerticalGridPresenter presenter) {

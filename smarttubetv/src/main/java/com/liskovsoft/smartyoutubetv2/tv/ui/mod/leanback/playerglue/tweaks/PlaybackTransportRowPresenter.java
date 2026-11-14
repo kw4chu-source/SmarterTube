@@ -15,6 +15,7 @@
  */
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.playerglue.tweaks;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -1023,6 +1024,11 @@ public class PlaybackTransportRowPresenter extends PlaybackRowPresenter {
     }
 
     private static int getDefaultProgressColor(Context context) {
+        // MOD: accent colored (purple by default) playback progress
+        if (GlassStyle.isEnabled(context)) {
+            return GlassStyle.getAccentColor(context);
+        }
+
         TypedValue outValue = new TypedValue();
         if (context.getTheme()
                 .resolveAttribute(R.attr.playbackProgressPrimaryColor, outValue, true)) {
