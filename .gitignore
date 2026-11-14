@@ -79,3 +79,5 @@ keystore.properties
 shot*.png
 /wallpaper_test/
 build_release.log
+build_check.log
+shot_*.png

@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.quickplaylist.QuickPlaylistBar;
 import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.os.Bundle;
 
@@ -19,6 +20,7 @@ public class BrowseActivity extends LeanbackActivity {
         try {
             setContentView(R.layout.fragment_main);
             WallpaperController.attach(this); // MOD: video wallpaper under the browse ui
+            QuickPlaylistBar.attach(this); // MOD: quick playlist strip
         } catch (NoClassDefFoundError e) {
             // Failed resolution of: Landroidx/lifecycle/ViewTreeLifecycleOwner;
             MessageHelpers.showMessage(this, e.getMessage());
