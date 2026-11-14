@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.common;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.quickplaylist.QuickPlaylistBar;
+import com.liskovsoft.smartyoutubetv2.tv.mod.wallpaper.WallpaperController;
 import android.annotation.SuppressLint;
 import android.os.Bundle;
 import android.view.KeyEvent;
@@ -31,6 +33,12 @@ public abstract class LeanbackActivity extends MotherActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         mBackgroundManager = new UriBackgroundManager(this);
+
+        // MOD: the same wallpaper and glass on every screen except the player
+        if (!(this instanceof PlaybackActivity)) {
+            WallpaperController.attach(this);
+            QuickPlaylistBar.attach(this);
+        }
         mModeSyncManager = ModeSyncManager.instance();
         mDoubleBackManager = new DoubleBackManager2(this);
         mGlobalKeyTranslator = this instanceof PlaybackActivity ?
