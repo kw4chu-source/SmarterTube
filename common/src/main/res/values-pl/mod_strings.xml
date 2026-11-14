@@ -19,4 +19,14 @@
     <string name="mod_color_blue">Niebieski</string>
     <string name="mod_color_cyan">Cyjan</string>
     <string name="mod_color_white">Biały</string>
+    <string name="mod_quick_playlist_select">Szybka playlista: zaznaczaj filmy</string>
+    <string name="mod_quick_playlist_play">Szybka playlista: odtwórz (%d)</string>
+    <string name="mod_quick_playlist_save">Szybka playlista: zapisz i zakończ zaznaczanie</string>
+    <string name="mod_quick_playlist_clear">Szybka playlista: wyczyść</string>
+    <string name="mod_quick_playlist_count">Szybka playlista: %d</string>
+    <string name="mod_quick_playlist_saved">Szybka playlista zapisana (%d). Przytrzymaj OK na dowolnym kafelku, aby ją odtworzyć.</string>
+    <string name="mod_quick_playlist_hint">OK zaznacza filmy. Przytrzymaj OK, aby odtworzyć lub zapisać szybką playlistę.</string>
+    <string name="mod_quick_playlist_shuffle">Szybka playlista: odtwórz losowo (%d)</string>
+    <string name="mod_quick_playlist_move_top">Szybka playlista: przenieś na początek</string>
+    <string name="mod_quick_playlist_remove">Szybka playlista: usuń pozycję</string>
 </resources>
