@@ -19,8 +19,6 @@ public class BrowseActivity extends LeanbackActivity {
         super.onCreate(savedInstanceState);
         try {
             setContentView(R.layout.fragment_main);
-            WallpaperController.attach(this); // MOD: video wallpaper under the browse ui
-            QuickPlaylistBar.attach(this); // MOD: quick playlist strip
         } catch (NoClassDefFoundError e) {
             // Failed resolution of: Landroidx/lifecycle/ViewTreeLifecycleOwner;
             MessageHelpers.showMessage(this, e.getMessage());
