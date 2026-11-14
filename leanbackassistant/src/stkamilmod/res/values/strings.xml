@@ -1,5 +1,5 @@
 <resources translatable="false">
-    <string name="search_label">SmartTube Mod</string>
-    <string name="settings_description">SmartTube Mod Videos</string>
+    <string name="search_label">SmarterTube</string>
+    <string name="settings_description">SmarterTube Videos</string>
     <string name="search_authority">app.smarttube.kamilmod.search_provider</string>
 </resources>
