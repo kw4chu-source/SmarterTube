@@ -19,4 +19,14 @@
     <string name="mod_color_blue">Blue</string>
     <string name="mod_color_cyan">Cyan</string>
     <string name="mod_color_white">White</string>
+    <string name="mod_quick_playlist_select">Quick playlist: select videos</string>
+    <string name="mod_quick_playlist_play">Quick playlist: play (%d)</string>
+    <string name="mod_quick_playlist_save">Quick playlist: save and stop selecting</string>
+    <string name="mod_quick_playlist_clear">Quick playlist: clear</string>
+    <string name="mod_quick_playlist_count">Quick playlist: %d</string>
+    <string name="mod_quick_playlist_saved">Quick playlist saved (%d). Hold OK on any card to play it.</string>
+    <string name="mod_quick_playlist_hint">OK marks videos. Hold OK to play or save the quick playlist.</string>
+    <string name="mod_quick_playlist_shuffle">Quick playlist: play shuffled (%d)</string>
+    <string name="mod_quick_playlist_move_top">Quick playlist: move to the top</string>
+    <string name="mod_quick_playlist_remove">Quick playlist: remove an item</string>
 </resources>
