@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.mod.leanback.misc;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.ModLoadingView;
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -62,6 +64,17 @@ public final class ProgressBarManager {
     };
 
     private static View createProgressBar(ViewGroup rootView, int position) {
+        // MOD: animated indicator of the glass look
+        if (GlassStyle.isEnabled(rootView.getContext())) {
+            View loadingView = new ModLoadingView(rootView.getContext());
+            FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT);
+            loadingParams.gravity = position;
+            rootView.addView(loadingView, loadingParams);
+            return loadingView;
+        }
+
         ProgressBar progressBarView = new ProgressBar(
                 rootView.getContext(), null, android.R.attr.progressBarStyleLarge);
         progressBarView.setIndeterminate(true);
