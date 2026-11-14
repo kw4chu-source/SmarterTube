@@ -56,7 +56,7 @@ public class QuickPlaylistBar implements ActivityLifecycleCallbacks, Runnable {
         QuickPlaylistBar bar = new QuickPlaylistBar(activity);
         activity.getApplication().registerActivityLifecycleCallbacks(bar);
         bar.mQuickPlaylist.addListener(bar);
-        bar.run();
+        // The views are created on resume: setContentView() clears the content
     }
 
     /**
