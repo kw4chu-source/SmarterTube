@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.browse;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -95,6 +96,13 @@ public class BrowseFragment extends BrowseSupportFragment implements BrowseView 
         View root = super.onCreateView(inflater, container, savedInstanceState);
 
         mProgressBarManager.setRootView((ViewGroup) root);
+
+        // MOD: glass side menu. The headers fragment creates its view a bit later.
+        root.post(() -> {
+            if (!GlassStyle.styleSidebar(root)) {
+                root.postDelayed(() -> GlassStyle.styleSidebar(root), 500);
+            }
+        });
 
         return root;
     }
