@@ -1,5 +1,9 @@
 package com.liskovsoft.smartyoutubetv2.tv.presenter;
 
+import java.util.WeakHashMap;
+import java.util.Map;
+import java.util.ArrayList;
+import com.liskovsoft.smartyoutubetv2.common.mod.QuickPlaylist;
 import com.liskovsoft.smartyoutubetv2.common.mod.ModPrefs;
 import android.app.Activity;
 import android.content.Context;
@@ -138,14 +142,8 @@ public class VideoCardPresenter extends LongClickPresenter {
         cardView.setContentText(video.getSecondTitle());
         // Count progress that very close to zero. E.g. when user closed video immediately.
         cardView.setProgress(video.percentWatched > 0 && video.percentWatched < 1 ? 1 : Math.round(video.percentWatched));
-        cardView.setBadgeText(
-                video.hasNewContent ? context.getString(R.string.badge_new_content) :
-                video.isLive ? context.getString(R.string.badge_live) :
-                video.isShorts ? context.getString(R.string.header_shorts).toUpperCase() :
-                video.badge
-        );
-        cardView.setBadgeColor(video.hasNewContent || video.isLive || video.isUpcoming ?
-                ContextCompat.getColor(context, R.color.dark_red) : ContextCompat.getColor(context, R.color.black));
+        sBoundCards.put(cardView, video); // MOD: quick playlist marks
+        bindBadge(cardView, video);
 
         if (mCardPreviewType != MainUIData.CARD_PREVIEW_DISABLED) {
             cardView.setPreview(video);
@@ -190,12 +188,50 @@ public class VideoCardPresenter extends LongClickPresenter {
 
         ComplexImageCardView cardView = (ComplexImageCardView) viewHolder.view;
 
+        sBoundCards.remove(cardView); // MOD
+
         // Remove references to images so that the garbage collector can free up memory.
         cardView.setBadgeImage(null);
         cardView.setMainImage(null);
 
         // Cleanup Glide resources. https://chatgpt.com/share/682120c5-e428-8010-b848-371b2dec0cd5
         Glide.with(cardView.getContext().getApplicationContext()).clear(cardView.getMainImageView());
+    }
+
+    // MOD: quick playlist. Cards that are on the screen now, to refresh their marks.
+    private static final Map<ComplexImageCardView, Video> sBoundCards = new WeakHashMap<>();
+
+    static {
+        QuickPlaylist.instance().addListener(VideoCardPresenter::refreshQuickPlaylistMarks);
+    }
+
+    private static void refreshQuickPlaylistMarks() {
+        for (Map.Entry<ComplexImageCardView, Video> entry : new ArrayList<>(sBoundCards.entrySet())) {
+            if (entry.getKey() != null && entry.getValue() != null) {
+                bindBadge(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private static void bindBadge(ComplexImageCardView cardView, Video video) {
+        Context context = cardView.getContext();
+        int quickIndex = QuickPlaylist.instance().indexOf(video);
+
+        if (quickIndex >= 0) {
+            // Position in the quick playlist on an accent colored badge
+            cardView.setBadgeText("\u2713 " + (quickIndex + 1));
+            cardView.setBadgeColor(ModPrefs.instance(context).getAccentColor());
+            return;
+        }
+
+        cardView.setBadgeText(
+                video.hasNewContent ? context.getString(R.string.badge_new_content) :
+                video.isLive ? context.getString(R.string.badge_live) :
+                video.isShorts ? context.getString(R.string.header_shorts).toUpperCase() :
+                video.badge
+        );
+        cardView.setBadgeColor(video.hasNewContent || video.isLive || video.isUpcoming ?
+                ContextCompat.getColor(context, R.color.dark_red) : ContextCompat.getColor(context, R.color.black));
     }
 
     private void updateDimensions(Context context) {
