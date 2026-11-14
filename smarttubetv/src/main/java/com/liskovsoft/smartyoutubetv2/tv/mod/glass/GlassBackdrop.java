@@ -36,6 +36,7 @@ public final class GlassBackdrop {
     private static final int BLUR_RADIUS = 3;
     private static final int BLUR_PASSES = 3;
     private static final long IDLE_INTERVAL_MS = 1_000; // a readback of the video layer is very slow on tv boxes (~0.7 s on Amlogic)
+    private static final long RECHECK_DELAY_MS = 120;
     private static final long INTERACTION_PAUSE_MS = 1_500;
     private static final GlassBackdrop sInstance = new GlassBackdrop();
     private final List<GlassDrawable> mConsumers = new ArrayList<>();
@@ -45,6 +46,8 @@ public final class GlassBackdrop {
     private final int[] mLocation = new int[2];
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private final Runnable mTick = this::tick;
+    private final Runnable mRecheck = this::recheckPositions;
+    private boolean mIsRecheckPending;
     private Bitmap mCapture; // worker thread only
     private Bitmap mBack;    // worker thread only (between the swaps)
     private Bitmap mBlurred; // front buffer, ui thread
@@ -135,6 +138,36 @@ public final class GlassBackdrop {
 
         if (moved) {
             mLastInteractionMs = SystemClock.uptimeMillis();
+        }
+
+        scheduleRecheck();
+    }
+
+    /**
+     * Some movements produce no events at all (the side menu sliding in, the end of a focus zoom)
+     */
+    private void scheduleRecheck() {
+        if (!mIsRecheckPending) {
+            mIsRecheckPending = true;
+            mMainHandler.postDelayed(mRecheck, RECHECK_DELAY_MS);
+        }
+    }
+
+    private void recheckPositions() {
+        mIsRecheckPending = false;
+
+        if (!mHasFrame) {
+            return;
+        }
+
+        boolean moved = false;
+
+        for (int i = 0; i < mConsumers.size(); i++) {
+            moved |= mConsumers.get(i).invalidateIfMoved();
+        }
+
+        if (moved) {
+            scheduleRecheck(); // still animating
         }
     }
 
