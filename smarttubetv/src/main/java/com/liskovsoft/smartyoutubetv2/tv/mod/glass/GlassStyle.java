@@ -246,7 +246,8 @@ public final class GlassStyle {
             pane.setBackground(null);
 
             if (VERSION.SDK_INT >= 21) {
-                pane.setOutlineProvider(null);
+                // Not setOutlineProvider(null): OutlineOnlyWithChildrenFrameLayout calls the provider without a null check
+                pane.setElevation(0);
             }
         }
     }
