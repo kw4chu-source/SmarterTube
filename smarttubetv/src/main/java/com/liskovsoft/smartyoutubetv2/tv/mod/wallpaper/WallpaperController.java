@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application.ActivityLifecycleCallbacks;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build.VERSION;
 import android.os.Bundle;
@@ -23,6 +24,9 @@ import android.widget.ImageView.ScaleType;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.request.target.CustomTarget;
+import com.bumptech.glide.request.transition.Transition;
 import com.google.android.exoplayer2.ExoPlaybackException;
 import com.google.android.exoplayer2.ExoPlayerFactory;
 import com.google.android.exoplayer2.Player;
@@ -36,12 +40,14 @@ import com.liskovsoft.smartyoutubetv2.common.mod.ModPrefs;
 import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassBackdrop;
 
 import java.io.File;
+import java.util.Locale;
 
 /**
- * MOD: looping, muted video that plays under the whole browse UI.<br/>
- * The video goes to a SurfaceView, i.e. to its own hardware layer behind the app window. The ui isn't redrawn
+ * MOD: wallpaper under the whole browse UI: a looping muted video or a still picture.<br/>
+ * Video goes to a SurfaceView, i.e. to its own hardware layer behind the app window. The ui isn't redrawn
  * for every video frame (as it would be with a TextureView), which matters a lot on tv box gpus.<br/>
- * The view is inserted as the first child of the activity content, so every fragment is drawn over it.<br/>
+ * A picture is the cheapest option: no decoder, no extra layer, the blur is computed once.<br/>
+ * The views are inserted as the first child of the activity content, so every fragment is drawn over them.<br/>
  * The decoder is fully released when the activity stops (video playback, screensaver, app in background).
  * The last frame is kept as a bitmap and shown until the first new frame arrives, so there's no black flash.
  */
@@ -63,10 +69,12 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private FrameLayout mContainer;
     private SurfaceView mSurfaceView;
-    private ImageView mLastFrameView;
+    private ImageView mImageView; // the still wallpaper or the last video frame
     private View mDimView;
     private SimpleExoPlayer mPlayer;
     private Uri mCurrentUri;
+    private CustomTarget<Bitmap> mImageTarget;
+    private Bitmap mImage;
     private int mVideoWidth;
     private int mVideoHeight;
     private boolean mIsFirstFrameRendered;
@@ -89,14 +97,6 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         return mPlayer != null && mIsFirstFrameRendered;
     }
 
-    /**
-     * Re-reads the settings. Call after the user changed something.
-     */
-    public void applySettings() {
-        releasePlayer();
-        start();
-    }
-
     private void start() {
         Uri uri = mPrefs.isWallpaperEnabled() ? findWallpaperUri() : null;
 
@@ -113,20 +113,31 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
         updateDim();
 
-        if (mPlayer != null && uri.equals(mCurrentUri)) {
-            return;
+        if (uri.equals(mCurrentUri) && (mPlayer != null || mImageTarget != null)) {
+            return; // already showing it
         }
 
         releasePlayer();
+        clearImage();
 
         mCurrentUri = uri;
+
+        if (isImage(uri)) {
+            startImage(uri);
+        } else {
+            startVideo(uri);
+        }
+    }
+
+    private void startVideo(Uri uri) {
         mIsFirstFrameRendered = false;
+        mSurfaceView.setVisibility(View.VISIBLE);
 
         if (sLastFrame != null && uri.toString().equals(sLastFrameUri)) {
-            mLastFrameView.setImageBitmap(sLastFrame);
-            mLastFrameView.setVisibility(View.VISIBLE);
+            mImageView.setImageBitmap(sLastFrame);
+            mImageView.setVisibility(View.VISIBLE);
         } else {
-            mLastFrameView.setVisibility(View.GONE);
+            mImageView.setVisibility(View.GONE);
         }
 
         try {
@@ -141,9 +152,76 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
                     .createMediaSource(uri);
             mPlayer.prepare(source);
             mPlayer.setPlayWhenReady(true);
-        } catch (Exception e) { // e.g. SecurityException: the persisted uri permission has gone
+        } catch (Exception e) { // e.g. SecurityException: no access to the file anymore
             Log.e(TAG, "Can't start the wallpaper %s: %s", uri, e.getMessage());
             releasePlayer();
+        }
+    }
+
+    private void startImage(Uri uri) {
+        // No video layer at all: the window stays opaque for the compositor
+        mSurfaceView.setVisibility(View.GONE);
+        setSize(mImageView, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        mImageView.setImageDrawable(null);
+        mImageView.setVisibility(View.VISIBLE);
+
+        int width = mContainer.getWidth() > 0 ? mContainer.getWidth() : mActivity.getResources().getDisplayMetrics().widthPixels;
+        int height = mContainer.getHeight() > 0 ? mContainer.getHeight() : mActivity.getResources().getDisplayMetrics().heightPixels;
+
+        mImageTarget = new CustomTarget<Bitmap>(width, height) {
+            @Override
+            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                if (mImageView == null || mImageTarget != this) {
+                    return;
+                }
+
+                // Already cropped to the screen aspect, so the picture maps 1:1 to the view
+                mImage = resource;
+                mImageView.setImageBitmap(resource);
+                updateStaticBackdrop();
+            }
+
+            @Override
+            public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                Log.e(TAG, "Can't load the wallpaper image");
+            }
+
+            @Override
+            public void onLoadCleared(@Nullable Drawable placeholder) {
+                if (mImageView != null && mImageTarget == this) {
+                    mImageView.setImageDrawable(null);
+                }
+            }
+        };
+
+        try {
+            Glide.with(mActivity.getApplicationContext())
+                    .asBitmap()
+                    .load(uri)
+                    .centerCrop()
+                    .into(mImageTarget);
+        } catch (Exception e) {
+            Log.e(TAG, "Can't start the wallpaper %s: %s", uri, e.getMessage());
+        }
+    }
+
+    private void updateStaticBackdrop() {
+        if (mImage != null && mImageView != null) {
+            GlassBackdrop.instance().setStaticImage(mImage, mImageView);
+        }
+    }
+
+    private void clearImage() {
+        if (mImageTarget != null) {
+            CustomTarget<Bitmap> target = mImageTarget;
+            mImageTarget = null;
+            mImage = null;
+
+            if (mImageView != null) {
+                mImageView.setImageDrawable(null);
+            }
+
+            Glide.with(mActivity.getApplicationContext()).clear(target);
         }
     }
 
@@ -199,6 +277,26 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         return file != null && file.exists() ? Uri.fromFile(file) : null;
     }
 
+    private boolean isImage(Uri uri) {
+        String type = null;
+
+        if ("content".equals(uri.getScheme())) {
+            try {
+                type = mActivity.getContentResolver().getType(uri);
+            } catch (Exception e) {
+                // unknown provider, fall back to the extension
+            }
+        }
+
+        if (type != null) {
+            return type.startsWith("image/");
+        }
+
+        String path = uri.getPath() != null ? uri.getPath().toLowerCase(Locale.US) : "";
+
+        return path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp");
+    }
+
     private void createViewsIfNeeded() {
         if (mContainer != null) {
             return;
@@ -217,10 +315,10 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         mSurfaceView.setFocusable(false);
         mContainer.addView(mSurfaceView, createFillParams());
 
-        mLastFrameView = new ImageView(mActivity);
-        mLastFrameView.setScaleType(ScaleType.FIT_XY); // the frame is a copy of the whole surface
-        mLastFrameView.setVisibility(View.GONE);
-        mContainer.addView(mLastFrameView, createFillParams());
+        mImageView = new ImageView(mActivity);
+        mImageView.setScaleType(ScaleType.FIT_XY); // the bitmap always has the aspect of the view
+        mImageView.setVisibility(View.GONE);
+        mContainer.addView(mImageView, createFillParams());
 
         mDimView = new View(mActivity);
         mContainer.addView(mDimView, createFillParams());
@@ -230,7 +328,10 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         ViewTreeObserver observer = mContainer.getViewTreeObserver();
         observer.addOnScrollChangedListener(this);
         observer.addOnGlobalFocusChangeListener(this);
-        mContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateVideoLayout());
+        mContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            updateVideoLayout();
+            updateStaticBackdrop();
+        });
     }
 
     private static FrameLayout.LayoutParams createFillParams() {
@@ -239,6 +340,8 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
     private void removeViews() {
         releasePlayer();
+        clearImage();
+        mCurrentUri = null;
         GlassBackdrop.instance().release();
 
         if (mContainer != null) {
@@ -256,7 +359,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
         mContainer = null;
         mSurfaceView = null;
-        mLastFrameView = null;
+        mImageView = null;
         mDimView = null;
     }
 
@@ -272,7 +375,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
      * A SurfaceView has no transform, so the view itself is made bigger than its parent and centered.
      */
     private void updateVideoLayout() {
-        if (mContainer == null || mSurfaceView == null) {
+        if (mContainer == null || mSurfaceView == null || mPlayer == null) {
             return;
         }
 
@@ -289,9 +392,9 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
         // Not allowed to request a layout from inside a layout pass
         mHandler.post(() -> {
-            if (mSurfaceView != null) {
+            if (mSurfaceView != null && mPlayer != null) {
                 setSize(mSurfaceView, targetWidth, targetHeight);
-                setSize(mLastFrameView, targetWidth, targetHeight);
+                setSize(mImageView, targetWidth, targetHeight);
             }
         });
     }
@@ -319,8 +422,8 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     public void onRenderedFirstFrame() {
         mIsFirstFrameRendered = true;
 
-        if (mLastFrameView != null) {
-            mLastFrameView.setVisibility(View.GONE);
+        if (mImageView != null) {
+            mImageView.setVisibility(View.GONE);
         }
 
         // Feed the glass panels
@@ -358,6 +461,14 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     }
 
     @Override
+    public void onActivityResumed(@NonNull Activity activity) {
+        if (activity == mActivity) {
+            // Back from the settings dialog (the activity wasn't stopped): pick up a new file, dim etc.
+            start();
+        }
+    }
+
+    @Override
     public void onActivityPaused(@NonNull Activity activity) {
         if (activity == mActivity) {
             // Capture while the surface is still alive. The activity might not be stopped at all (e.g. translucent dialog on top).
@@ -368,7 +479,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     @Override
     public void onActivityStopped(@NonNull Activity activity) {
         if (activity == mActivity) {
-            releasePlayer();
+            releasePlayer(); // a still picture stays as is, it costs nothing
         }
     }
 
@@ -383,14 +494,6 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     @Override
     public void onActivityCreated(@NonNull Activity activity, @Nullable Bundle savedInstanceState) {
         // NOP
-    }
-
-    @Override
-    public void onActivityResumed(@NonNull Activity activity) {
-        if (activity == mActivity) {
-            // Back from the settings dialog (the activity wasn't stopped): pick up a new file, dim etc.
-            start();
-        }
     }
 
     @Override
