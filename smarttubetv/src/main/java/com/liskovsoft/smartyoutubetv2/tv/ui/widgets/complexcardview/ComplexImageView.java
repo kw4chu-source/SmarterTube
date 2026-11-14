@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.tv.ui.widgets.complexcardview;
 
+import com.liskovsoft.smartyoutubetv2.tv.mod.glass.GlassStyle;
 import android.content.Context;
 import android.graphics.Color;
 import android.util.AttributeSet;
@@ -120,6 +121,10 @@ public class ComplexImageView extends RelativeLayout {
             return;
         }
         if (percent > 0) {
+            // MOD: accent colored progress
+            if (android.os.Build.VERSION.SDK_INT >= 21 && GlassStyle.isEnabled(getContext())) {
+                mProgressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(GlassStyle.getAccentColor(getContext())));
+            }
             mProgressBar.setProgress(percent);
             mProgressBar.setVisibility(View.VISIBLE);
         } else {
