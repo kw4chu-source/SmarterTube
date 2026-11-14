@@ -27,7 +27,9 @@ import androidx.annotation.Nullable;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
+import com.google.android.exoplayer2.C;
 import com.google.android.exoplayer2.ExoPlaybackException;
+import com.google.android.exoplayer2.trackselection.DefaultTrackSelector;
 import com.google.android.exoplayer2.ExoPlayerFactory;
 import com.google.android.exoplayer2.Player;
 import com.google.android.exoplayer2.SimpleExoPlayer;
@@ -141,7 +143,20 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         }
 
         try {
-            mPlayer = ExoPlayerFactory.newSimpleInstance(mActivity);
+            DefaultTrackSelector trackSelector = new DefaultTrackSelector();
+            mPlayer = ExoPlayerFactory.newSimpleInstance(mActivity, trackSelector);
+
+            // Video only. A muted audio track would still be decoded and keep the audio output open
+            // (on Amlogic boxes the audio hal then floods the system log).
+            DefaultTrackSelector.ParametersBuilder parameters = trackSelector.buildUponParameters();
+
+            for (int i = 0; i < mPlayer.getRendererCount(); i++) {
+                if (mPlayer.getRendererType(i) != C.TRACK_TYPE_VIDEO) {
+                    parameters.setRendererDisabled(i, true);
+                }
+            }
+
+            trackSelector.setParameters(parameters);
             mPlayer.setVolume(0);
             mPlayer.setRepeatMode(Player.REPEAT_MODE_ONE);
             mPlayer.addVideoListener(this);
