@@ -10,4 +10,13 @@
     <string name="mod_wallpaper_dim">Wallpaper dimming</string>
     <string name="mod_glass_enabled">Glass cards (applies after restart)</string>
     <string name="mod_real_blur_enabled">Real blur (applies after restart)</string>
+    <string name="mod_wallpaper_image">Wallpaper: choose a picture (fastest)</string>
+    <string name="mod_accent_color">Border and accent color (applies after restart)</string>
+    <string name="mod_color_purple">Purple</string>
+    <string name="mod_color_violet">Violet</string>
+    <string name="mod_color_pink">Pink</string>
+    <string name="mod_color_red">Red</string>
+    <string name="mod_color_blue">Blue</string>
+    <string name="mod_color_cyan">Cyan</string>
+    <string name="mod_color_white">White</string>
 </resources>

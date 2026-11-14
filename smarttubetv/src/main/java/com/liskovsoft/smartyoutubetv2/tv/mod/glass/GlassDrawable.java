@@ -17,6 +17,7 @@ import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
 
 /**
  * MOD: "glass" background. Draws the piece of the blurred wallpaper that is behind the host view,
@@ -46,6 +47,8 @@ public class GlassDrawable extends Drawable implements View.OnAttachStateChangeL
     private BitmapShader mShader2;
     private Bitmap mShaderBitmap2;
     private boolean mIsBlurEnabled = true;
+    private int mLastX = Integer.MIN_VALUE;
+    private int mLastY = Integer.MIN_VALUE;
     private boolean mIsSquareFill;
     private int mExtraColor;
 
@@ -71,7 +74,7 @@ public class GlassDrawable extends Drawable implements View.OnAttachStateChangeL
 
         host.addOnAttachStateChangeListener(this);
 
-        if (host.isAttachedToWindow()) {
+        if (ViewCompat.isAttachedToWindow(host)) {
             onViewAttachedToWindow(host);
         }
     }
@@ -86,7 +89,7 @@ public class GlassDrawable extends Drawable implements View.OnAttachStateChangeL
     public void setBlurEnabled(boolean enabled) {
         if (mIsBlurEnabled != enabled) {
             mIsBlurEnabled = enabled;
-            updateConsumer(mHost.isAttachedToWindow());
+            updateConsumer(ViewCompat.isAttachedToWindow(mHost));
             invalidateSelf();
         }
     }
@@ -166,6 +169,26 @@ public class GlassDrawable extends Drawable implements View.OnAttachStateChangeL
         if (mEdgePaint.getStrokeWidth() > 0) {
             canvas.drawPath(mEdgePath, mEdgePaint);
         }
+    }
+
+    /**
+     * Redraw only if the host has moved on the screen since the last check (scrolling, focus zoom).<br/>
+     * Scroll events also come from things like a marquee text, which don't move the panels at all.
+     *
+     * @return true if the panel has moved
+     */
+    boolean invalidateIfMoved() {
+        mHost.getLocationOnScreen(mLocation);
+
+        if (mLocation[0] == mLastX && mLocation[1] == mLastY) {
+            return false;
+        }
+
+        mLastX = mLocation[0];
+        mLastY = mLocation[1];
+        invalidateSelf();
+
+        return true;
     }
 
     private void fill(Canvas canvas, Paint paint) {
