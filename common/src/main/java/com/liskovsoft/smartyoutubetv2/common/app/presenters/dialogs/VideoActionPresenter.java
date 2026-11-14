@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters.dialogs;
 
+import com.liskovsoft.smartyoutubetv2.common.mod.QuickPlaylist;
 import android.content.Context;
 
 import com.liskovsoft.sharedutils.helpers.MessageHelpers;
@@ -24,6 +25,11 @@ public class VideoActionPresenter extends BasePresenter<Void> {
 
     public void apply(Video item) {
         if (item == null) {
+            return;
+        }
+
+        // MOD: quick playlist selection mode
+        if (QuickPlaylist.instance().onItemClicked(getContext(), item)) {
             return;
         }
 
