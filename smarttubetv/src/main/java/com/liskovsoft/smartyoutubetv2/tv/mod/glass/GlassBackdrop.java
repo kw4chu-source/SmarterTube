@@ -9,8 +9,10 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
+import android.view.View;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.RequiresApi;
 
 import com.liskovsoft.sharedutils.mylogger.Log;
 
@@ -33,7 +35,7 @@ public final class GlassBackdrop {
     private static final int HEIGHT = 108;
     private static final int BLUR_RADIUS = 3;
     private static final int BLUR_PASSES = 3;
-    private static final long IDLE_INTERVAL_MS = 2_000; // a readback of the video layer is very slow on tv boxes (~0.7 s on Amlogic)
+    private static final long IDLE_INTERVAL_MS = 1_000; // a readback of the video layer is very slow on tv boxes (~0.7 s on Amlogic)
     private static final long INTERACTION_PAUSE_MS = 1_500;
     private static final GlassBackdrop sInstance = new GlassBackdrop();
     private final List<GlassDrawable> mConsumers = new ArrayList<>();
@@ -78,14 +80,61 @@ public final class GlassBackdrop {
     }
 
     /**
+     * Still wallpaper: blur it once, no periodic work at all.
+     *
+     * @param image  the picture exactly as it's shown in the view (same aspect)
+     * @param anchor the view that shows the picture
+     */
+    public void setStaticImage(Bitmap image, View anchor) {
+        if (image == null || anchor == null || anchor.getWidth() == 0 || anchor.getHeight() == 0) {
+            return;
+        }
+
+        mSource = null;
+        updateRunning();
+
+        try {
+            Bitmap small = Bitmap.createScaledBitmap(image, WIDTH, HEIGHT, true);
+            int[] pixels = new int[WIDTH * HEIGHT];
+            small.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            new BoxBlur().blur(pixels, WIDTH, HEIGHT, BLUR_RADIUS, BLUR_PASSES);
+            Bitmap blurred = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+            blurred.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            mBlurred = blurred; // a fresh bitmap: a pending video frame can't overwrite it
+        } catch (Exception | OutOfMemoryError e) {
+            Log.e(TAG, "Blur failed: %s", e.getMessage());
+            return;
+        }
+
+        anchor.getLocationOnScreen(mLocation);
+        mBitmapToScreen.setScale((float) anchor.getWidth() / WIDTH, (float) anchor.getHeight() / HEIGHT);
+        mBitmapToScreen.postTranslate(mLocation[0], mLocation[1]);
+
+        mHasFrame = true;
+
+        invalidateConsumers();
+    }
+
+    /**
      * The user is scrolling or moving the focus. Keep the ui thread and the gpu free:
      * no readbacks for a moment, the panels only re-position the frame they already have.
      */
     public void notifyInteraction() {
-        mLastInteractionMs = SystemClock.uptimeMillis();
+        if (!mHasFrame) {
+            mLastInteractionMs = SystemClock.uptimeMillis();
+            return;
+        }
 
-        if (mHasFrame) {
-            invalidateConsumers();
+        // Scroll events also come from a marquee title of the focused card (every frame!).
+        // Only real movement of the panels counts as an interaction.
+        boolean moved = false;
+
+        for (int i = 0; i < mConsumers.size(); i++) {
+            moved |= mConsumers.get(i).invalidateIfMoved();
+        }
+
+        if (moved) {
+            mLastInteractionMs = SystemClock.uptimeMillis();
         }
     }
 
@@ -101,7 +150,7 @@ public final class GlassBackdrop {
         mCapture = null;
 
         if (mWorkerThread != null) {
-            mWorkerThread.quitSafely();
+            mWorkerThread.quit();
             mWorkerThread = null;
             mWorkerHandler = null;
         }
@@ -187,6 +236,7 @@ public final class GlassBackdrop {
     /**
      * Readback on the render thread, blur on the worker thread. The ui thread is not blocked.
      */
+    @RequiresApi(24)
     private void requestFrame() {
         SurfaceView source = mSource;
 
