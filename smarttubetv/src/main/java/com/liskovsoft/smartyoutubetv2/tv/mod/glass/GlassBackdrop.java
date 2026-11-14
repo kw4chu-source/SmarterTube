@@ -21,12 +21,14 @@ import java.util.List;
 
 /**
  * MOD: one shared blur pipeline for every glass panel on the screen.<br/>
- * The wallpaper frame is read back at a tiny resolution, blurred on the cpu and published as a single bitmap.
- * Each {@link GlassDrawable} draws its own piece of that bitmap.<br/>
+ * The wallpaper frame is read back at a tiny resolution, blurred on the cpu, tinted and published as a single
+ * opaque bitmap. Each {@link GlassDrawable} draws its own piece of that bitmap.<br/>
+ * The glass tint is baked into the bitmap, so a panel is ONE opaque draw (no blending) instead of
+ * a blurred layer plus a translucent tint layer. With 30+ panels on the screen that halves their fill cost.<br/>
  * The readback (PixelCopy) and the blur run off the ui thread; the ui thread only swaps two bitmaps.<br/>
  * The readback still costs gpu time, so it's paused while the user navigates (the panels keep the last frame
  * and only re-position it) and runs at a moderate rate when the ui is idle.<br/>
- * Runs only while there's a live wallpaper AND at least one attached glass panel.
+ * Several screens (browse, channel, playlist, search) own a wallpaper; only the one on top feeds the backdrop.
  */
 public final class GlassBackdrop {
     private static final String TAG = GlassBackdrop.class.getSimpleName();
@@ -35,9 +37,14 @@ public final class GlassBackdrop {
     private static final int HEIGHT = 108;
     private static final int BLUR_RADIUS = 3;
     private static final int BLUR_PASSES = 3;
-    private static final long IDLE_INTERVAL_MS = 1_000; // a readback of the video layer is very slow on tv boxes (~0.7 s on Amlogic)
+    private static final long IDLE_INTERVAL_MS = 1_000; // a readback of the video layer is slow on tv boxes
     private static final long RECHECK_DELAY_MS = 120;
     private static final long INTERACTION_PAUSE_MS = 1_500;
+    // Components of GlassDrawable.TINT_COLOR, premultiplied by its alpha (0x61 = 97)
+    private static final int TINT_ALPHA = (GlassDrawable.TINT_COLOR >>> 24);
+    private static final int TINT_R = ((GlassDrawable.TINT_COLOR >> 16) & 0xFF) * TINT_ALPHA;
+    private static final int TINT_G = ((GlassDrawable.TINT_COLOR >> 8) & 0xFF) * TINT_ALPHA;
+    private static final int TINT_B = (GlassDrawable.TINT_COLOR & 0xFF) * TINT_ALPHA;
     private static final GlassBackdrop sInstance = new GlassBackdrop();
     private final List<GlassDrawable> mConsumers = new ArrayList<>();
     private final Matrix mBitmapToScreen = new Matrix();
@@ -51,6 +58,7 @@ public final class GlassBackdrop {
     private Bitmap mCapture; // worker thread only
     private Bitmap mBack;    // worker thread only (between the swaps)
     private Bitmap mBlurred; // front buffer, ui thread
+    private Object mOwner;   // the wallpaper that is on the screen now
     private SurfaceView mSource;
     private HandlerThread mWorkerThread;
     private Handler mWorkerHandler;
@@ -63,8 +71,6 @@ public final class GlassBackdrop {
     private long mStatsStartMs;
     private long mStatsWorkMs;
     private int mStatsFrames;
-    private float mLastFps;
-    private float mLastWorkMs;
 
     private GlassBackdrop() {
     }
@@ -74,9 +80,39 @@ public final class GlassBackdrop {
     }
 
     /**
-     * @param source live wallpaper surface or null when the wallpaper is gone (the last blurred frame stays)
+     * A screen with a wallpaper came to the front. Until it provides a frame, the panels of that screen
+     * keep the frame of the previous one (same wallpaper, same place).
      */
-    public void setSource(@Nullable SurfaceView source) {
+    public void activate(Object owner) {
+        if (mOwner != owner) {
+            mOwner = owner;
+            mSource = null;
+            updateRunning();
+            invalidateConsumers();
+        }
+    }
+
+    /**
+     * The screen has gone to the background. Ignored if another screen has already taken over.<br/>
+     * Without an owner the panels draw the tint only (e.g. the settings panel over the video player).
+     */
+    public void deactivate(Object owner) {
+        if (mOwner == owner) {
+            mOwner = null;
+            mSource = null;
+            updateRunning();
+            invalidateConsumers();
+        }
+    }
+
+    /**
+     * @param source live wallpaper surface or null when the video has stopped (the last blurred frame stays)
+     */
+    public void setSource(Object owner, @Nullable SurfaceView source) {
+        if (mOwner != owner) {
+            return;
+        }
+
         mSource = source;
 
         updateRunning();
@@ -88,8 +124,8 @@ public final class GlassBackdrop {
      * @param image  the picture exactly as it's shown in the view (same aspect)
      * @param anchor the view that shows the picture
      */
-    public void setStaticImage(Bitmap image, View anchor) {
-        if (image == null || anchor == null || anchor.getWidth() == 0 || anchor.getHeight() == 0) {
+    public void setStaticImage(Object owner, Bitmap image, View anchor) {
+        if (mOwner != owner || image == null || anchor == null || anchor.getWidth() == 0 || anchor.getHeight() == 0) {
             return;
         }
 
@@ -101,8 +137,10 @@ public final class GlassBackdrop {
             int[] pixels = new int[WIDTH * HEIGHT];
             small.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
             new BoxBlur().blur(pixels, WIDTH, HEIGHT, BLUR_RADIUS, BLUR_PASSES);
+            applyTint(pixels);
             Bitmap blurred = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
             blurred.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            blurred.setHasAlpha(false); // lets the renderer skip blending
             mBlurred = blurred; // a fresh bitmap: a pending video frame can't overwrite it
         } catch (Exception | OutOfMemoryError e) {
             Log.e(TAG, "Blur failed: %s", e.getMessage());
@@ -172,9 +210,14 @@ public final class GlassBackdrop {
     }
 
     /**
-     * Forget everything and free the bitmaps. Use when the wallpaper is turned off or the screen is destroyed.
+     * Forget everything and free the bitmaps. Ignored if another screen owns the backdrop.
      */
-    public void release() {
+    public void release(Object owner) {
+        if (mOwner != null && mOwner != owner) {
+            return;
+        }
+
+        mOwner = null;
         mSource = null;
         updateRunning();
         mHasFrame = false;
@@ -194,11 +237,12 @@ public final class GlassBackdrop {
     }
 
     /**
-     * @return blurred wallpaper or null when there's nothing to show (draw the tint only)
+     * @return blurred AND tinted wallpaper (opaque) or null when there's nothing behind the panels
+     * (no wallpaper on the screen): draw the plain tint then
      */
     @Nullable
     Bitmap getBitmap() {
-        return mHasFrame ? mBlurred : null;
+        return mHasFrame && mOwner != null ? mBlurred : null;
     }
 
     /**
@@ -221,16 +265,19 @@ public final class GlassBackdrop {
         }
     }
 
-    public float getFps() {
-        return mIsRunning ? mLastFps : 0;
-    }
+    /**
+     * Same result as drawing the translucent tint over the (opaque) picture
+     */
+    private static void applyTint(int[] pixels) {
+        int inverse = 255 - TINT_ALPHA;
 
-    public float getWorkMs() {
-        return mLastWorkMs;
-    }
-
-    public int getConsumerCount() {
-        return mConsumers.size();
+        for (int i = 0; i < pixels.length; i++) {
+            int p = pixels[i];
+            int r = (((p >> 16) & 0xFF) * inverse + TINT_R) / 255;
+            int g = (((p >> 8) & 0xFF) * inverse + TINT_G) / 255;
+            int b = ((p & 0xFF) * inverse + TINT_B) / 255;
+            pixels[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
     }
 
     private void updateRunning() {
@@ -271,7 +318,7 @@ public final class GlassBackdrop {
      */
     @RequiresApi(24)
     private void requestFrame() {
-        SurfaceView source = mSource;
+        final SurfaceView source = mSource;
 
         if (mIsBusy || source == null || source.getWidth() == 0 || source.getHeight() == 0 ||
                 !source.getHolder().getSurface().isValid()) {
@@ -304,7 +351,9 @@ public final class GlassBackdrop {
                         back = recycled != null ? recycled : Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
                         capture.getPixels(mPixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
                         mBlur.blur(mPixels, WIDTH, HEIGHT, BLUR_RADIUS, BLUR_PASSES);
+                        applyTint(mPixels);
                         back.setPixels(mPixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+                        back.setHasAlpha(false); // lets the renderer skip blending
                     } catch (Exception | OutOfMemoryError e) {
                         Log.e(TAG, "Blur failed: %s", e.getMessage());
                         back = null;
@@ -312,7 +361,7 @@ public final class GlassBackdrop {
                 }
 
                 final Bitmap ready = back;
-                mMainHandler.post(() -> onFrameReady(ready, recycled));
+                mMainHandler.post(() -> onFrameReady(source, ready, recycled));
             }, mWorkerHandler);
         } catch (Exception e) { // IllegalArgumentException: the surface is not valid anymore
             Log.e(TAG, "PixelCopy failed: %s", e.getMessage());
@@ -321,7 +370,7 @@ public final class GlassBackdrop {
         }
     }
 
-    private void onFrameReady(@Nullable Bitmap ready, @Nullable Bitmap recycled) {
+    private void onFrameReady(SurfaceView source, @Nullable Bitmap ready, @Nullable Bitmap recycled) {
         mIsBusy = false;
 
         if (ready == null) {
@@ -329,9 +378,7 @@ public final class GlassBackdrop {
             return;
         }
 
-        SurfaceView source = mSource;
-
-        if (source == null || source.getWidth() == 0) { // released while the worker was busy
+        if (mSource != source || source.getWidth() == 0) { // another screen took over while the worker was busy
             mBack = ready;
             return;
         }
@@ -372,10 +419,9 @@ public final class GlassBackdrop {
 
         long elapsed = now - mStatsStartMs;
 
-        if (elapsed >= 2_000) {
-            mLastFps = mStatsFrames * 1_000f / elapsed;
-            mLastWorkMs = (float) mStatsWorkMs / mStatsFrames;
-            Log.d(TAG, "blur fps=%s, latency=%s ms, panels=%s", mLastFps, mLastWorkMs, mConsumers.size());
+        if (elapsed >= 10_000) {
+            Log.d(TAG, "blur fps=%s, latency=%s ms, panels=%s",
+                    mStatsFrames * 1_000f / elapsed, (float) mStatsWorkMs / mStatsFrames, mConsumers.size());
             mStatsStartMs = now;
             mStatsWorkMs = 0;
             mStatsFrames = 0;
