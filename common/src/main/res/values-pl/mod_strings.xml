@@ -10,4 +10,13 @@
     <string name="mod_wallpaper_dim">Przyciemnienie tapety</string>
     <string name="mod_glass_enabled">Szklane kafelki (po restarcie)</string>
     <string name="mod_real_blur_enabled">Prawdziwe rozmycie (po restarcie)</string>
+    <string name="mod_wallpaper_image">Tapeta: wybierz obraz (najszybsza)</string>
+    <string name="mod_accent_color">Kolor obramowania i akcentu (po restarcie)</string>
+    <string name="mod_color_purple">Fioletowy</string>
+    <string name="mod_color_violet">Fiolet ciemny</string>
+    <string name="mod_color_pink">Różowy</string>
+    <string name="mod_color_red">Czerwony</string>
+    <string name="mod_color_blue">Niebieski</string>
+    <string name="mod_color_cyan">Cyjan</string>
+    <string name="mod_color_white">Biały</string>
 </resources>
