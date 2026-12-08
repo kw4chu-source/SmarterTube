@@ -29,4 +29,13 @@
     <string name="mod_quick_playlist_shuffle">Szybka playlista: odtwórz losowo (%d)</string>
     <string name="mod_quick_playlist_move_top">Szybka playlista: przenieś na początek</string>
     <string name="mod_quick_playlist_remove">Szybka playlista: usuń pozycję</string>
+    <string name="mod_audio_fx">Compressor &amp; Wider</string>
+    <string name="mod_audio_fx_off">Wyłączony</string>
+    <string name="mod_audio_hfx">Odtwarzanie wysokich tonów (upscaler)</string>
+    <string name="mod_audio_hfx_off">Wyłączone</string>
+    <string name="mod_audio_hfx_light">Lekkie</string>
+    <string name="mod_audio_hfx_medium">Średnie</string>
+    <string name="mod_audio_hfx_strong">Mocne</string>
+    <string name="mod_audio_stereoize">Pseudo-stereo dla klipów mono</string>
+    <string name="mod_audio_stereoize_on">Włączone</string>
 </resources>
