@@ -29,4 +29,13 @@
     <string name="mod_quick_playlist_shuffle">Quick playlist: play shuffled (%d)</string>
     <string name="mod_quick_playlist_move_top">Quick playlist: move to the top</string>
     <string name="mod_quick_playlist_remove">Quick playlist: remove an item</string>
+    <string name="mod_audio_fx">Compressor &amp; Wider</string>
+    <string name="mod_audio_fx_off">Off</string>
+    <string name="mod_audio_hfx">HF reconstruction (upscaler)</string>
+    <string name="mod_audio_hfx_off">Off</string>
+    <string name="mod_audio_hfx_light">Light</string>
+    <string name="mod_audio_hfx_medium">Medium</string>
+    <string name="mod_audio_hfx_strong">Strong</string>
+    <string name="mod_audio_stereoize">Pseudo-stereo for mono clips</string>
+    <string name="mod_audio_stereoize_on">On</string>
 </resources>
