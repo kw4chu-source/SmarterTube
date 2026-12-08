@@ -180,6 +180,14 @@ android {
         // MOD: separate app that installs next to the official builds
         stkamilmod {
             applicationId "app.smarttube.kamilmod"
+            // MOD: own version line for the built-in updater: official code * 1000 + build number
+            // from GitHub Actions (MOD_BUILD), so every mod build is newer than the previous one
+            // even on the same official version. Local builds: MOD_BUILD unset = 0.
+            def modBuild = (System.getenv("MOD_BUILD") ?: "0").toInteger() % 1000
+            versionCode android.defaultConfig.versionCode * 1000 + modBuild
+            if (modBuild > 0) {
+                versionNameSuffix ".m" + modBuild
+            }
             targetSdkVersion project.properties.compileSdkVersion
             // Submodules (MediaServiceCore, SharedModules) don't know this flavor
             matchingFallbacks = ['stbeta']
