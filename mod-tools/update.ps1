@@ -8,7 +8,7 @@
      upstream/master. Przy konflikcie rebase jest wycofywany i gałąź zostaje bez zmian.
   3. Submoduły ustawiane tak, jak wskazuje upstream (MediaServiceCore, SharedModules).
   4. Build :smarttubetv:assembleStkamilmodDebug na JDK 17 (podpis z keystore.properties).
-  5. -Install: adb install -r APK arm64 na boxie (zostają ustawienia i logowanie).
+  5. -Install: adb install -r APK armeabi-v7a na boxie (system boxa jest 32-bitowy) (zostają ustawienia i logowanie).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File mod-tools\update.ps1 -CheckOnly
@@ -80,7 +80,7 @@ if ($behind -gt 0 -or $Force) {
     if ($LASTEXITCODE -ne 0) { throw "Build nieudany. Poprzedni mod jest w tagu z kopią; gałąź jest już przeniesiona." }
 }
 
-$apk = Get-ChildItem "smarttubetv\build\outputs\apk\stkamilmod\debug\*arm64-v8a.apk" | Sort-Object LastWriteTime | Select-Object -Last 1
+$apk = Get-ChildItem "smarttubetv\build\outputs\apk\stkamilmod\debug\*armeabi-v7a.apk" | Sort-Object LastWriteTime | Select-Object -Last 1
 Write-Host "APK: $($apk.FullName)" -ForegroundColor Green
 
 if ($Install) {
