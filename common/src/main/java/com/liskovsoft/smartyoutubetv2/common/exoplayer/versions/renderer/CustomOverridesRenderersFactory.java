@@ -1,5 +1,8 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer;
 
+import com.liskovsoft.smartyoutubetv2.common.mod.AudioFxProcessor;
+import com.liskovsoft.smartyoutubetv2.common.mod.AudioFx;
+import com.liskovsoft.smartyoutubetv2.common.mod.HfxProcessor;
 import android.content.Context;
 import android.os.Handler;
 import androidx.annotation.Nullable;
@@ -31,6 +34,7 @@ public class CustomOverridesRenderersFactory extends CustomRenderersFactoryBase 
     };
     private final PlayerData mPlayerData;
     private final PlayerTweaksData mPlayerTweaksData;
+    private final Context mAppContext; // MOD
     // 2.12, 2.13
     //private int mOperationMode = MediaCodecRenderer.OPERATION_MODE_SYNCHRONOUS;
 
@@ -40,6 +44,7 @@ public class CustomOverridesRenderersFactory extends CustomRenderersFactoryBase 
 
         mPlayerData = PlayerData.instance(activity);
         mPlayerTweaksData = PlayerTweaksData.instance(activity);
+        mAppContext = activity.getApplicationContext();
 
         setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON);
         // setEnableDecoderFallback(true); // Exo 2.10 and up
@@ -116,6 +121,13 @@ public class CustomOverridesRenderersFactory extends CustomRenderersFactoryBase 
     //
     //    replaceVideoRenderer(out, videoRenderer);
     //}
+
+    // MOD: audio enhancer (HF reconstruction -> compressor & wider), switched live from the player ui
+    @Override
+    protected AudioProcessor[] buildAudioProcessors() {
+        AudioFx audioFx = AudioFx.instance(mAppContext);
+        return new AudioProcessor[] {new HfxProcessor(audioFx), new AudioFxProcessor(audioFx)};
+    }
 
     // 2.10, 2.11
     @Override
