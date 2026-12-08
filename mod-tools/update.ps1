@@ -20,7 +20,8 @@ param(
     [switch]$Install,        # install on the box after the build
     [string]$Box = "",       # box IP for adb connect (empty: use the device already connected)
     [switch]$Force,          # rebuild even when there is nothing new upstream
-    [string])
+    [string]$Branch = "kamil/mod"
+)
 
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
@@ -39,7 +40,7 @@ function Get-Version([string]$Ref) {
 }
 
 if ((& git rev-parse --abbrev-ref HEAD) -ne $Branch) { throw "Switch to $Branch first (git checkout $Branch)." }
-if (& git status --porcelain --untracked-files=no) { throw "Uncommitted changes in the repo: commit or stash them first." }
+if (& git status --porcelain --untracked-files=no --ignore-submodules) { throw "Uncommitted changes in the repo: commit or stash them first." }
 
 Write-Host "Fetching official SmartTube..."
 Invoke-Git fetch upstream --quiet
