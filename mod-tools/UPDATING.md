@@ -28,7 +28,7 @@ Repo: https://github.com/kw4chu-source/SmarterTube (gałąź `main` = nasza `kam
 powershell -ExecutionPolicy Bypass -File mod-tools\update.ps1 -Install -Box <IP boxa>
 ```
 * `-CheckOnly`: tylko sprawdza, czy jest nowa wersja (kod wyjścia 10 = jest, 0 = nie ma).
-* Bez `-Install`: sam build. APK: `smarttubetv\build\outputs\apk\stkamilmod\debug\SmarterTube_kamilmod_<wersja>_arm64-v8a.apk`.
+* Bez `-Install`: sam build. APK: `smarttubetv\build\outputs\apk\stkamilmod\debug\SmarterTube_kamilmod_<wersja>_armeabi-v7a.apk` (box ma 32-bitowy system).
 * Przed każdym rebase poprzedni mod dostaje tag `mod-backup-<wersja>-<data>`. Powrót:
   `git reset --hard <tag>`.
 * Przy konflikcie skrypt wycofuje rebase (nic się nie zmienia) i wypisuje pliki. Wtedy rozwiąż ręcznie
