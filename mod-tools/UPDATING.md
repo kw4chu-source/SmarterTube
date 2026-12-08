@@ -1,28 +1,29 @@
-# Updating SmarterTube to a new official SmartTube release
+# Aktualizacja SmarterTube do nowej oficjalnej wersji SmartTube
 
-The mod is a set of commits on the `kamil/mod` branch, on top of `upstream/master`
-(https://github.com/yuliskov/SmartTube). An update means moving those commits onto the new upstream
-(rebase) and building. The built-in updater is off in the `stkamilmod` flavor, so the app
-never installs the official APK over the mod.
+Mod to zestaw commitów na gałęzi `kamil/mod`, położonych na `upstream/master`
+(https://github.com/yuliskov/SmartTube). Aktualizacja = przeniesienie tych commitów na nowy upstream
+(rebase) i build. Wbudowany updater jest w wariancie `stkamilmod` wyłączony, więc aplikacja nigdy
+nie zainstaluje oficjalnego APK na moda.
 
-## One command
+## Jedna komenda
 ```powershell
-powershell -ExecutionPolicy Bypass -File mod-tools\update.ps1 -Install -Box <box IP>
+powershell -ExecutionPolicy Bypass -File mod-tools\update.ps1 -Install -Box <IP boxa>
 ```
-* `-CheckOnly`: only says whether a new version is out (exit code 10 = yes, 0 = no).
-* Without `-Install`: build only. APK: `smarttubetv\build\outputs\apk\stkamilmod\debug\SmarterTube_kamilmod_<ver>_arm64-v8a.apk`.
-* Before every rebase the previous mod gets a tag `mod-backup-<version>-<date>`. Going back:
+* `-CheckOnly`: tylko sprawdza, czy jest nowa wersja (kod wyjścia 10 = jest, 0 = nie ma).
+* Bez `-Install`: sam build. APK: `smarttubetv\build\outputs\apk\stkamilmod\debug\SmarterTube_kamilmod_<wersja>_arm64-v8a.apk`.
+* Przed każdym rebase poprzedni mod dostaje tag `mod-backup-<wersja>-<data>`. Powrót:
   `git reset --hard <tag>`.
-* On a conflict the script aborts the rebase (nothing changes) and lists the files. Then resolve by
-  hand (`git rebase upstream/master`) or ask Claude.
+* Przy konflikcie skrypt wycofuje rebase (nic się nie zmienia) i wypisuje pliki. Wtedy rozwiąż ręcznie
+  (`git rebase upstream/master`) albo poproś Claude.
 
-## Rules that keep updates easy
-* Mod code lives in its own files (`.../mod/` packages, `mod_*.xml`, the `stkamilmod` flavor);
-  upstream files get only short hooks marked `// MOD`. Conflicts then show up only in those hooks.
-* One commit per feature (`feat(mod): ...`), no mixing with upstream changes.
-* Requirements: JDK 17 (`%USERPROFILE%\.jdks\jdk-17.0.21+9`; JDK 21 crashes D8), `keystore.properties`
-  (own key, outside git), adb in PATH.
+## Zasady, dzięki którym aktualizacje są łatwe
+* Kod moda siedzi we własnych plikach (pakiety `.../mod/`, `mod_*.xml`, wariant `stkamilmod`);
+  w plikach upstreamu tylko krótkie wpięcia oznaczone `// MOD`. Konflikty mogą wtedy wyjść tylko tam.
+* Jeden commit na funkcję (`feat(mod): ...`), bez mieszania ze zmianami upstreamu.
+* Wymagania: JDK 17 (`%USERPROFILE%\.jdks\jdk-17.0.21+9`; na JDK 21 D8 się wysypuje),
+  `keystore.properties` (własny klucz, poza gitem), adb w PATH.
 
-## History
-* 2026-12-08: ported from 32.74 (`kamil/ui-mod`, kept as is) to 32.93; the old approximate
-  Compressor & Wider replaced by the bit-exact port + HF reconstruction + pseudo-stereo.
+## Historia
+* 2026-12-08: przeniesienie z 32.74 (`kamil/ui-mod`, zostawiona bez zmian) na 32.93; stary,
+  przybliżony Compressor & Wider zastąpiony wersją zgodną co do bitu + odtwarzanie wysokich tonów
+  + pseudo-stereo.
