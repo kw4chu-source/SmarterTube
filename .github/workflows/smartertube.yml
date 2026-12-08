@@ -1,0 +1,112 @@
+# SmarterTube: codziennie sprawdza oficjalny SmartTube (yuliskov/SmartTube). Gdy wyszla nowa
+# wersja: naklada na nia nasze commity (rebase), buduje APK podpisany naszym kluczem i publikuje
+# release z smartertube.json, z ktorego korzysta wbudowany updater w aplikacji.
+# Konflikt przy rebase = workflow konczy sie bledem (mail z GitHuba), nic nie jest publikowane.
+name: SmarterTube build
+
+on:
+  schedule:
+    - cron: "17 4 * * *"   # codziennie 04:17 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Zbuduj nawet bez nowej wersji oficjalnej"
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: smartertube
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Nowa wersja oficjalna? Rebase naszych zmian
+        id: sync
+        run: |
+          git config user.name "SmarterTube bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/yuliskov/SmartTube.git
+          git fetch --quiet upstream master
+          behind=$(git rev-list --count HEAD..upstream/master)
+          echo "Nowych commitow oficjalnych: $behind"
+          if [ "$behind" -gt 0 ]; then
+            if ! git rebase upstream/master; then
+              echo "::error::Konflikt przy nakladaniu moda na nowy SmartTube:"
+              git diff --name-only --diff-filter=U
+              git rebase --abort
+              exit 1
+            fi
+            git push --force-with-lease origin HEAD:main
+          fi
+          build=false
+          if [ "$behind" -gt 0 ] || [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then build=true; fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: Submoduly
+        if: steps.sync.outputs.build == 'true'
+        run: git submodule update --init --recursive
+
+      - uses: actions/setup-java@v4
+        if: steps.sync.outputs.build == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      - name: Klucz do podpisu
+        if: steps.sync.outputs.build == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          echo "$KEYSTORE_B64" | base64 -d > keystore/kamilmod.jks
+          {
+            echo "storeFile=../keystore/kamilmod.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Build
+        if: steps.sync.outputs.build == 'true'
+        env:
+          MOD_BUILD: ${{ github.run_number }}
+        run: ./gradlew --no-daemon -q :smarttubetv:assembleStkamilmodRelease
+
+      - name: Release + smartertube.json
+        if: steps.sync.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOD_BUILD: ${{ github.run_number }}
+        run: |
+          base=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' smarttubetv/build.gradle | head -1)
+          code=$(sed -n 's/.*versionCode \([0-9]*\)$/\1/p' smarttubetv/build.gradle | head -1)
+          n=$((MOD_BUILD % 1000))
+          name="$base.m$n"
+          vcode=$((code * 1000 + n))
+          tag="v$name"
+          out=smarttubetv/build/outputs/apk/stkamilmod/release
+          mkdir -p dist
+          for abi in arm64-v8a armeabi-v7a x86; do cp "$out/SmarterTube_kamilmod_${name}_${abi}.apk" "dist/smartertube_${abi}.apk"; done
+          python3 mod-tools/make_manifest.py "$name" "$vcode" "$tag" "${{ github.repository }}" \
+            "SmartTube $base (oficjalny) + SmarterTube mod, build $n" \
+            "$(git log -1 --format=%s upstream/master 2>/dev/null || true)"
+          mv smartertube.json dist/
+          gh release create "$tag" dist/* --title "SmarterTube $name" --latest \
+            --notes "Oficjalny SmartTube $base + mod. Commit: $(git rev-parse --short HEAD)."
