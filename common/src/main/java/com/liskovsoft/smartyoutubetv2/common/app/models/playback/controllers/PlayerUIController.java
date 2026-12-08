@@ -1,5 +1,6 @@
 package com.liskovsoft.smartyoutubetv2.common.app.models.playback.controllers;
 
+import com.liskovsoft.smartyoutubetv2.common.mod.AudioFx;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -300,6 +301,7 @@ public class PlayerUIController extends BasePlayerController {
 
         getPlayer().updateEndingTime();
         applySoundOffButtonState();
+        applyAudioFxButtonState();
     }
 
     @Override
@@ -327,6 +329,7 @@ public class PlayerUIController extends BasePlayerController {
         // Maybe dialog just closed. Reset timeout just in case.
         enableUiAutoHideTimeout();
         applySoundOffButtonState();
+        applyAudioFxButtonState();
     }
 
     @Override
@@ -591,6 +594,8 @@ public class PlayerUIController extends BasePlayerController {
             onSubscribe(buttonState);
         } else if (buttonId == R.id.action_sound_off) {
             applySoundOff(buttonState);
+        } else if (buttonId == R.id.action_audio_fx) { // MOD
+            applyAudioFx(!AudioFx.instance(getContext()).isEnabled());
         } else if (buttonId == R.id.action_afr) {
             applyAfr(buttonState);
         } else if (buttonId == R.id.action_repeat) {
@@ -632,6 +637,8 @@ public class PlayerUIController extends BasePlayerController {
             showNotificationsDialog();
         } else if (buttonId == R.id.action_sound_off) {
             showSoundOffDialog();
+        } else if (buttonId == R.id.action_audio_fx) { // MOD
+            showAudioFxDialog();
         } else if (buttonId == R.id.action_afr) {
             AutoFrameRateSettingsPresenter.instance(getContext()).show(() -> applyAfr(getPlayerData().isAfrEnabled() ? PlayerUI.BUTTON_OFF : PlayerUI.BUTTON_ON));
         } else if (buttonId == R.id.action_repeat) {
@@ -1048,6 +1055,60 @@ public class PlayerUIController extends BasePlayerController {
         }
 
         getPlayer().setButtonState(R.id.action_sound_off, buttonState == PlayerUI.BUTTON_OFF ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+    }
+
+    // MOD: audio enhancer
+    private void applyAudioFx(boolean enabled) {
+        AudioFx.instance(getContext()).setEnabled(enabled);
+        applyAudioFxButtonState();
+    }
+
+    private void applyAudioFxButtonState() {
+        if (getPlayer() != null) {
+            getPlayer().setButtonState(R.id.action_audio_fx,
+                    AudioFx.instance(getContext()).isEnabled() ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
+        }
+    }
+
+    private void showAudioFxDialog() {
+        if (getPlayer() == null) {
+            return;
+        }
+
+        AudioFx audioFx = AudioFx.instance(getContext());
+        List<OptionItem> options = new ArrayList<>();
+
+        options.add(UiOptionItem.from(getContext().getString(R.string.mod_audio_fx_off),
+                option -> applyAudioFx(false), !audioFx.isEnabled()));
+
+        for (int i = 0; i < AudioFx.PRESETS.length; i++) {
+            int index = i;
+            options.add(UiOptionItem.from(AudioFx.PRESETS[i].name, option -> {
+                audioFx.setPresetIndex(index);
+                applyAudioFx(true); // applied at once, the difference is audible while the list is open
+            }, audioFx.isEnabled() && audioFx.getPresetIndex() == i));
+        }
+
+        List<OptionItem> hfxOptions = new ArrayList<>();
+        int[] hfxNames = {R.string.mod_audio_hfx_off, R.string.mod_audio_hfx_light, R.string.mod_audio_hfx_medium, R.string.mod_audio_hfx_strong};
+
+        for (int i = 0; i < hfxNames.length; i++) {
+            int level = i;
+            hfxOptions.add(UiOptionItem.from(getContext().getString(hfxNames[i]),
+                    option -> audioFx.setHfxLevel(level), audioFx.getHfxLevel() == i));
+        }
+
+        List<OptionItem> stereoOptions = new ArrayList<>();
+        stereoOptions.add(UiOptionItem.from(getContext().getString(R.string.mod_audio_hfx_off),
+                option -> audioFx.setStereoize(false), !audioFx.isStereoize()));
+        stereoOptions.add(UiOptionItem.from(getContext().getString(R.string.mod_audio_stereoize_on),
+                option -> audioFx.setStereoize(true), audioFx.isStereoize()));
+
+        AppDialogPresenter settingsPresenter = getAppDialogPresenter();
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.mod_audio_fx), options);
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.mod_audio_hfx), hfxOptions);
+        settingsPresenter.appendRadioCategory(getContext().getString(R.string.mod_audio_stereoize), stereoOptions);
+        settingsPresenter.showDialog(getContext().getString(R.string.mod_audio_fx));
     }
 
     private void applySoundOffButtonState() {
