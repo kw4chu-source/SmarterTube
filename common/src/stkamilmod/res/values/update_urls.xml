@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- MOD: our own builds (GitHub Actions in kw4chu-source/SmarterTube), never the official apk -->
+    <string-array name="update_urls">
+        <item>https://github.com/kw4chu-source/SmarterTube/releases/latest/download/smartertube.json</item>
+    </string-array>
+</resources>
