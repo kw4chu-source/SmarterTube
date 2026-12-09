@@ -57,7 +57,13 @@ jobs:
 
       - name: Submoduly
         if: steps.sync.outputs.build == 'true'
-        run: git submodule update --init --recursive
+        run: |
+          git submodule update --init --recursive
+          # MOD: wlasne poprawki w submodulach (mod-tools/patches/<Submodul>-*.patch)
+          for p in mod-tools/patches/*.patch; do
+            [ -e "$p" ] || continue
+            git -C "$(basename "$p" | cut -d- -f1)" apply "$PWD/$p"
+          done
 
       - uses: actions/setup-java@v5
         if: steps.sync.outputs.build == 'true'
