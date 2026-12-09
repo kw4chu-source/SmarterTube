@@ -31,7 +31,9 @@ public class AppUpdatePresenter extends BasePresenter<Void> implements AppUpdate
         super(context);
         mUpdateChecker = new AppUpdateChecker(context, this);
         mSettingsPresenter = AppDialogPresenter.instance(context);
-        mUpdateManifestUrls = context.getResources().getStringArray(R.array.update_urls);
+        // MOD: the test build (package *.test) must never install the release over the main app
+        mUpdateManifestUrls = context.getPackageName().endsWith(".test") ?
+                new String[0] : context.getResources().getStringArray(R.array.update_urls);
     }
 
     public static AppUpdatePresenter instance(Context context) {
