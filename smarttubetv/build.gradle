@@ -188,6 +188,14 @@ android {
             if (modBuild > 0) {
                 versionNameSuffix ".m" + modBuild
             }
+            // MOD: test build (-PmodTest): a separate app next to the main one, without the updater,
+            // imports the settings of the main app on the first start (see ModTestImport)
+            def modTest = project.hasProperty("modTest")
+            if (modTest) {
+                applicationIdSuffix ".test"
+                versionNameSuffix ".test"
+            }
+            manifestPlaceholders += [modAppName: modTest ? "SmarterTube TEST" : "SmarterTube"]
             targetSdkVersion project.properties.compileSdkVersion
             // Submodules (MediaServiceCore, SharedModules) don't know this flavor
             matchingFallbacks = ['stbeta']
