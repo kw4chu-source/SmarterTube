@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Application.ActivityLifecycleCallbacks;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build.VERSION;
@@ -51,7 +52,12 @@ import java.util.Locale;
  * A picture is the cheapest option: no decoder, no extra layer, the blur is computed once.<br/>
  * The views are inserted as the first child of the activity content, so every fragment is drawn over them.<br/>
  * The decoder is fully released when the activity stops (video playback, screensaver, app in background).
- * The last frame is kept as a bitmap and shown until the first new frame arrives, so there's no black flash.
+ * The last frame is kept as a bitmap and shown until the first new frame arrives, so there's no black flash.<br/>
+ * Performance: while the wallpaper is on the screen, the window background (theme color and the Leanback
+ * background manager) is removed. It's fully covered by the wallpaper but would still be filled by the gpu
+ * on every frame (on a Mali-G31 a full screen layer costs 2-3 ms of the 16.7 ms frame budget).
+ * For the same reason the dim layer exists only when the dim is not zero, and a still picture is dimmed by its
+ * own color filter (one pass) instead of a separate layer.
  */
 public class WallpaperController implements ActivityLifecycleCallbacks, VideoListener, Player.EventListener,
         ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnGlobalFocusChangeListener {
@@ -80,6 +86,9 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     private int mVideoWidth;
     private int mVideoHeight;
     private boolean mIsFirstFrameRendered;
+    private boolean mIsImage;
+    private Drawable mSavedWindowBackground;
+    private boolean mIsWindowBackgroundRemoved;
 
     private WallpaperController(Activity activity) {
         mActivity = activity;
@@ -114,6 +123,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         }
 
         updateDim();
+        removeWindowBackground();
 
         // This screen is on top now: its panels are fed by this wallpaper
         GlassBackdrop.instance().activate(this);
@@ -142,6 +152,8 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
 
     private void startVideo(Uri uri) {
         mIsFirstFrameRendered = false;
+        mIsImage = false;
+        updateDim();
         mSurfaceView.setVisibility(View.VISIBLE);
 
         if (sLastFrame != null && uri.toString().equals(sLastFrameUri)) {
@@ -186,6 +198,8 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
         // No video layer at all: the window stays opaque for the compositor
         mSurfaceView.setVisibility(View.GONE);
         setSize(mImageView, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        mIsImage = true;
+        updateDim();
         mImageView.setImageDrawable(null);
         mImageView.setVisibility(View.VISIBLE);
 
@@ -363,6 +377,7 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     }
 
     private void removeViews() {
+        restoreWindowBackground();
         releasePlayer();
         clearImage();
         mCurrentUri = null;
@@ -388,10 +403,60 @@ public class WallpaperController implements ActivityLifecycleCallbacks, VideoLis
     }
 
     private void updateDim() {
-        if (mDimView != null) {
-            int alpha = Math.round(255 * mPrefs.getWallpaperDimPercent() / 100f);
-            mDimView.setBackgroundColor(Color.argb(alpha, 0, 0, 0));
+        if (mDimView == null || mImageView == null) {
+            return;
         }
+
+        int alpha = Math.round(255 * mPrefs.getWallpaperDimPercent() / 100f);
+        int dim = Color.argb(alpha, 0, 0, 0);
+
+        if (mIsImage) {
+            // Still picture: dimmed while it's drawn, no extra full screen layer
+            mDimView.setVisibility(View.GONE);
+            if (alpha > 0) {
+                mImageView.setColorFilter(dim, PorterDuff.Mode.SRC_ATOP);
+            } else {
+                mImageView.clearColorFilter();
+            }
+        } else {
+            // Video: the frames go straight to the display, the dim has to be a layer over them.
+            // The last frame bitmap (shown until the video starts) is dimmed the same way.
+            mImageView.clearColorFilter();
+            mDimView.setBackgroundColor(dim);
+            mDimView.setVisibility(alpha > 0 ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /**
+     * The window background is fully covered by the wallpaper, but the gpu would still fill it on every frame.
+     * Called on every start: the Leanback background manager sets it again when it's re-attached.
+     */
+    private void removeWindowBackground() {
+        View decor = mActivity.getWindow().getDecorView();
+        Drawable background = decor.getBackground();
+
+        if (background != null) {
+            mSavedWindowBackground = background;
+            decor.setBackground(null);
+        }
+
+        mIsWindowBackgroundRemoved = true;
+    }
+
+    private void restoreWindowBackground() {
+        if (!mIsWindowBackgroundRemoved) {
+            return;
+        }
+
+        mIsWindowBackgroundRemoved = false;
+
+        View decor = mActivity.getWindow().getDecorView();
+
+        if (decor.getBackground() == null && mSavedWindowBackground != null) {
+            decor.setBackground(mSavedWindowBackground);
+        }
+
+        mSavedWindowBackground = null;
     }
 
     /**
