@@ -1,0 +1,29 @@
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/lounge/LoungeService.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/lounge/LoungeService.java
+index 06c72855..b4c8522b 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/lounge/LoungeService.java
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/lounge/LoungeService.java
+@@ -131,10 +131,15 @@ public class LoungeService {
+      */
+     public void startListening(OnCommand callback) {
+         // It's common to stream to be interrupted multiple times
++        long backoffMs = 0; // MOD: without network the loop below spun without pause (megabytes of logs per second)
+         while (true) {
+             try {
++                if (backoffMs > 0) {
++                    Thread.sleep(backoffMs);
++                }
+                 initConstants();
+                 startListeningInt(callback);
++                backoffMs = 0;
+                 Thread.sleep(3_000); // fix too frequent request
+             } catch (SocketTimeoutException e) {
+                 Log.e(TAG, "Connection hanged. Reconnecting...");
+@@ -151,6 +156,8 @@ public class LoungeService {
+             } catch (Exception e) {
+                 Log.e(TAG, e.getMessage());
+                 // Continue to listen whichever is happening.
++                // MOD: but with a growing pause (3 s .. 60 s), e.g. no network after wake-up
++                backoffMs = Math.min(Math.max(backoffMs * 2, 3_000), 60_000);
+             }
+         }
+     }
