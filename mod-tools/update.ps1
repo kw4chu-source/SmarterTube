@@ -73,6 +73,17 @@ if ($behind -gt 0) {
 
 Invoke-Git submodule update --init --recursive
 
+# MOD: własne poprawki w submodułach (mod-tools/patches/<Submoduł>-*.patch); pomija już nałożone
+foreach ($p in Get-ChildItem "mod-tools\patches\*.patch" -ErrorAction SilentlyContinue) {
+    $sub = $p.Name.Split('-')[0]
+    & git -C $sub apply --check -R $p.FullName 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        & git -C $sub apply $p.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Nie nałożyłem łatki $($p.Name): upstream zmienił ten plik." }
+        Write-Host "Łatka: $($p.Name)"
+    }
+}
+
 if ($behind -gt 0 -or $Force) {
     Write-Host "Buduję..."
     $env:JAVA_HOME = $Jdk
