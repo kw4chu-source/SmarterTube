@@ -56,6 +56,13 @@ public class MainApplication extends MultiDexApplication implements Configuratio
     }
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        // MOD: the test build takes over the settings of the main app (before anything reads them)
+        com.liskovsoft.smartyoutubetv2.tv.mod.ModTestImport.runIfNeeded(base);
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
 
